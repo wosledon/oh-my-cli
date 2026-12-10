@@ -53,13 +53,22 @@ mkdir -p "$DEST"
 install -m 0755 "$BIN" "$DEST/omc"
 
 case "$SHELL" in
-  zsh) PROFILE="$HOME/.zshrc" ;;
-  fish) PROFILE="$HOME/.config/fish/config.fish" ;;
-  *) PROFILE="$HOME/.bashrc" ;;
+  zsh)
+    PROFILE="$HOME/.zshrc"
+    PATH_LINE="export PATH=\"$DEST:\$PATH\""
+    ;;
+  fish)
+    PROFILE="$HOME/.config/fish/config.fish"
+    PATH_LINE="set -gx PATH \"$DEST \$PATH\""
+    ;;
+  *)
+    PROFILE="$HOME/.bashrc"
+    PATH_LINE="export PATH=\"$DEST:\$PATH\""
+    ;;
 esac
 touch "$PROFILE"
 if ! grep -Fq "$DEST" "$PROFILE" 2>/dev/null; then
-  printf '\nexport PATH="%s:$PATH"\n' "$DEST" >> "$PROFILE"
+  printf '\n%s\n' "$PATH_LINE" >> "$PROFILE"
 fi
 
 echo "Installed oh-my-cli to $DEST"
