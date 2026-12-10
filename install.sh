@@ -34,7 +34,11 @@ if [ -z "$EXPECTED" ]; then
   echo "Checksum for $ASSET was not found." >&2
   exit 1
 fi
-ACTUAL=$(sha256sum "$ASSET" | awk '{ print $1 }')
+if [ "$(uname -s)" = "Darwin" ]; then
+  ACTUAL=$(shasum -a 256 "$ASSET" | awk '{ print $1 }')
+else
+  ACTUAL=$(sha256sum "$ASSET" | awk '{ print $1 }')
+fi
 if [ "$EXPECTED" != "$ACTUAL" ]; then
   echo "Checksum verification failed for $ASSET." >&2
   exit 1
@@ -52,7 +56,18 @@ DEST="${XDG_BIN_HOME:-$HOME/.local/bin}"
 mkdir -p "$DEST"
 install -m 0755 "$BIN" "$DEST/omc"
 
-case "$SHELL" in
+SHELL_NAME=$(basename "${SHELL:-}")
+if [ -z "$SHELL_NAME" ] || [ "$SHELL_NAME" = "sh" ]; then
+  if [ -f "$HOME/.zshrc" ]; then
+    SHELL_NAME="zsh"
+  elif [ -f "$HOME/.config/fish/config.fish" ]; then
+    SHELL_NAME="fish"
+  else
+    SHELL_NAME="bash"
+  fi
+fi
+
+case "$SHELL_NAME" in
   zsh)
     PROFILE="$HOME/.zshrc"
     PATH_LINE="export PATH=\"$DEST:\$PATH\""

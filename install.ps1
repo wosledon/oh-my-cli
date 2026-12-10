@@ -6,10 +6,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Repo = "wosledon/oh-my-cli"
-$Arch = switch ([Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture) {
+$Architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+$Arch = switch ($Architecture) {
   "X64" { "x64" }
   "Arm64" { "arm64" }
-  default { throw "Unsupported architecture: $([Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture)" }
+  default { throw "Unsupported architecture: $Architecture" }
 }
 
 if (-not $Version) {
