@@ -33,8 +33,8 @@ try {
 
   $ExtractDir = Join-Path $DownloadDir "extracted"
   Expand-Archive -Path (Join-Path $DownloadDir $Asset) -DestinationPath $ExtractDir
-  $Binary = Get-ChildItem $ExtractDir -Filter "omc.exe" -Recurse | Select-Object -First 1
-  if (-not $Binary) { throw "omc.exe was not found in the release archive." }
+  $Binary = Get-ChildItem $ExtractDir -Filter "*.exe" -Recurse | Select-Object -First 1
+  if (-not $Binary) { throw "An .exe file was not found in the release archive." }
 
   if (-not $Destination) { $Destination = Join-Path $env:LOCALAPPDATA "Programs\oh-my-cli\bin" }
   New-Item -ItemType Directory -Path $Destination -Force | Out-Null

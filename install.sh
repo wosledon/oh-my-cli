@@ -42,9 +42,9 @@ fi
 
 mkdir extracted
 tar -xzf "$ASSET" -C extracted
-BIN=$(find extracted -type f -name omc | head -n 1)
+BIN=$(find extracted -type f -name 'omc-*' | head -n 1)
 if [ -z "$BIN" ]; then
-  echo "omc was not found in the release archive." >&2
+  echo "An omc executable was not found in the release archive." >&2
   exit 1
 fi
 
