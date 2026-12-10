@@ -1,0 +1,62 @@
+{
+  "name": "oh-my-cli",
+  "version": "0.1.0",
+  "description": "Interactive TUI and CLI for adding models from models.dev or manual configuration to local coding CLIs",
+  "type": "module",
+  "bin": {
+    "omc": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README_EN.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup src/cli.ts --format esm --target node20 --sourcemap",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts tests/*.test.tsx",
+    "start": "tsx src/cli.ts",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "cli",
+    "models.dev",
+    "copilot",
+    "qwen",
+    "codex",
+    "kimi",
+    "pi",
+    "step-code",
+    "claude-code",
+    "byok"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wosledon/oh-my-cli.git"
+  },
+  "dependencies": {
+    "commander": "^15.1.0",
+    "ink": "^8.0.0",
+    "ink-spinner": "^5.0.0",
+    "ink-text-input": "^6.0.0",
+    "jsonc-parser": "^3.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "smol-toml": "^1.4.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "ink-testing-library": "^4.0.0",
+    "tsup": "^8.5.1",
+    "tsx": "^4.20.6",
+    "typescript": "^5.8.3"
+  }
+}

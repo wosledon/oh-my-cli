@@ -1,0 +1,286 @@
+# oh-my-cli
+
+A TypeScript CLI and full-screen terminal UI for adding model providers to local coding CLIs using models.dev or manual configuration.
+
+## Supported CLIs
+
+- GitHub Copilot CLI (`copilot`)
+- Qwen Code (`qwen`)
+- OpenAI Codex (`codex`)
+- Kimi Code (`kimi`)
+- Pi Coding Agent (`pi`)
+- Step Code (`step`)
+- Claude Code (`claude`)
+
+The TUI detects installed commands automatically and shows their configuration paths and model counts.
+
+## Install
+
+Node.js 20 or newer is required.
+
+```powershell
+npm install
+npm run build
+npm install --global .
+```
+
+Verify the installation:
+
+```powershell
+omc --help
+omc doctor --json
+```
+
+## Interactive TUI
+
+Start the TUI directly (it is also the default command):
+
+```powershell
+omc
+# or
+omc tui
+```
+
+The TUI fills the terminal and uses a two-column layout:
+
+- The left sidebar lists detected CLIs, installation status, config paths, and model counts.
+- Use `↑/↓` to switch CLIs on the source page. In deeper pages the sidebar is read-only; press `esc` to return before switching.
+- The right pane is the current CLI's workspace. The first installed CLI is selected automatically.
+- Mouse input is supported for CLI selection, source tabs, search results, form fields, and the Apply button.
+- The workspace is height-constrained. Use the mouse wheel or `PageUp` / `PageDown` when content overflows.
+
+### Workflow
+
+1. Choose a source: models.dev or manual configuration.
+2. For models.dev, search for a provider and select one or more models.
+3. Press `space` to toggle model selection and `enter` to confirm.
+4. Configure credentials. Existing credentials are reused automatically. New providers can use an environment variable, a pasted API key, or no authentication.
+5. Review the changes and press `enter` or click Apply.
+6. For manual configuration, edit the compact form. Advanced options are collapsed by default.
+
+### Keyboard
+
+| Key | Action |
+| --- | --- |
+| `↑/↓` or `j/k` | Move through options or fields; switch CLIs on the source page |
+| `←/→` | Change the source or an enum value |
+| `1/2` | Choose manual configuration or models.dev on the source page |
+| `space` | Toggle a model in multi-select mode |
+| `tab` | Move between form fields; continue past the last field to expand advanced options |
+| `enter` | Select or continue |
+| `ctrl+s` | Validate the form and open review |
+| `e` | Edit settings from the review page |
+| `esc` | Go back |
+| `PageUp` / `PageDown` | Scroll the workspace |
+| `ctrl+c` | Exit |
+
+Environment-variable credentials are preferred. The TUI never prints a pasted key; inline keys are masked.
+
+## Commands
+
+```text
+omc doctor [--json]
+omc providers [--search <text>] [--limit <count>] [--json]
+omc models <provider> [--search <text>] [--tool-call-only] [--limit <count>] [--json]
+omc add --target <copilot|qwen|codex|kimi|pi|step|claude> --source <models.dev|manual> ... [--reasoning-effort <low|medium|high|xhigh|max>]
+omc list --target <copilot|qwen|codex|kimi|pi|step|claude> [--json]
+omc remove --target <copilot|qwen|codex|kimi|pi|step|claude> --provider <name> --model <id> [--remove-provider] [--dry-run] [--json]
+```
+
+Both `add` and `remove` support `--dry-run`.
+
+## Add from models.dev
+
+Browse providers and models first:
+
+```powershell
+omc providers --search deepseek
+omc models deepseek --tool-call-only
+```
+
+Add a model:
+
+```powershell
+$env:DEEPSEEK_API_KEY = "your-key"
+
+omc add `
+  --target copilot `
+  --source models.dev `
+  --provider deepseek `
+  --model deepseek-v4-flash `
+  --api-key-env DEEPSEEK_API_KEY `
+  --dry-run
+
+omc add `
+  --target copilot `
+  --source models.dev `
+  --provider deepseek `
+  --model deepseek-v4-flash `
+  --api-key-env DEEPSEEK_API_KEY
+```
+
+Start the target CLI:
+
+```powershell
+copilot --model deepseek/deepseek-v4-flash
+```
+
+The same provider/model can be added to Qwen Code:
+
+```powershell
+omc add `
+  --target qwen `
+  --source models.dev `
+  --provider deepseek `
+  --model deepseek-v4-flash `
+  --api-key-env DEEPSEEK_API_KEY
+```
+
+If `--api-key-env` is omitted, oh-my-cli generates a consistent name: `OMC_<PROVIDER>_API_KEY`, for example `OMC_OPENROUTER_API_KEY`. Existing credentials are never renamed automatically. Copilot stores an `apiKeyCommand` instead of the key itself; Qwen stores a `$ENV_NAME` reference and requires that variable to be available.
+
+## Manual configuration
+
+Use this for custom or local OpenAI-compatible services that are not in models.dev:
+
+```powershell
+omc add `
+  --target copilot `
+  --source manual `
+  --provider local `
+  --model qwen3-coder `
+  --base-url http://127.0.0.1:8000/v1 `
+  --protocol openai `
+  --context-window 262144 `
+  --output-limit 65536 `
+  --vision true `
+  --tools true `
+  --no-auth `
+  --set-default
+```
+
+Qwen Code:
+
+```powershell
+omc add `
+  --target qwen `
+  --source manual `
+  --provider local `
+  --model qwen3-coder `
+  --base-url http://127.0.0.1:8000/v1 `
+  --protocol openai `
+  --context-window 262144 `
+  --output-limit 65536 `
+  --no-auth
+```
+
+### Protocols
+
+| Target | Protocols |
+| --- | --- |
+| Copilot CLI | `openai`, `anthropic`, `google`, `azure` |
+| Qwen Code | `openai`, `openai-responses`, `anthropic`, `gemini` |
+| Codex | `openai`, `openai-responses` |
+| Kimi Code | `openai`, `openai-responses`, `anthropic`, `gemini` |
+| Pi / Step Code | `openai`, `openai-responses`, `anthropic`, `gemini` |
+| Claude Code | `anthropic` |
+
+OpenAI-compatible providers can use `--wire-api responses` for the Responses API.
+
+Copilot models receive `capabilities.supports.reasoning_effort`, which enables effort switching in Copilot's model picker. `--reasoning-effort high` also writes `"effortLevel": "high"` to `~/.copilot/settings.json`. The TUI exposes the same setting under advanced options.
+
+## Manage models
+
+```powershell
+omc list --target copilot
+omc list --target qwen --json
+
+omc remove --target copilot --provider local --model qwen3-coder --dry-run
+omc remove --target copilot --provider local --model qwen3-coder --remove-provider
+```
+
+`--remove-provider` deletes the provider only when no other models reference it.
+
+## Configuration files
+
+| Target | Default path |
+| --- | --- |
+| Copilot providers | `%USERPROFILE%\.copilot\providers.json` |
+| Copilot settings | `%USERPROFILE%\.copilot\settings.json` |
+| Qwen settings | `%USERPROFILE%\.qwen\settings.json` |
+| Codex config | `%USERPROFILE%\.codex\config.toml` |
+| Kimi Code config | `%USERPROFILE%\.kimi-code\config.toml` |
+| Pi models | `%USERPROFILE%\.pi\agent\models.json` |
+| Pi settings | `%USERPROFILE%\.pi\agent\settings.json` |
+| Step Code models | `%USERPROFILE%\.stepcode\models.json` |
+| Step Code config | `%USERPROFILE%\.stepcode\config.toml` |
+| Claude Code settings | `%USERPROFILE%\.claude\settings.json` |
+
+### Environment overrides
+
+- `COPILOT_HOME`, `COPILOT_PROVIDERS_CONFIG`, `OH_MY_CLI_COPILOT_CONFIG`, `OH_MY_CLI_COPILOT_SETTINGS`
+- `QWEN_CODE_HOME` or `QWEN_HOME`, `OH_MY_CLI_QWEN_SETTINGS`
+- `CODEX_HOME`, `OH_MY_CLI_CODEX_CONFIG`
+- `KIMI_CODE_HOME`, `OH_MY_CLI_KIMI_CONFIG`
+- `PI_CODING_AGENT_DIR`, `OH_MY_CLI_PI_MODELS`, `OH_MY_CLI_PI_SETTINGS`
+- `STEP_CODE_HOME`, `OH_MY_CLI_STEP_MODELS`, `OH_MY_CLI_STEP_CONFIG`
+- `CLAUDE_CONFIG_DIR`, `OH_MY_CLI_CLAUDE_SETTINGS`
+- `OH_MY_CLI_MODELS_DEV_URL`
+
+Per-target path overrides such as `--copilot-config <path>`, `--codex-config <path>`, and `--claude-settings <path>` are also available.
+
+### Target-specific details
+
+- **Codex** uses `model_providers`, `env_key`, and `model_reasoning_effort`.
+- **Kimi Code** uses `providers` / `models` tables with `api_key_env`, `support_efforts`, and `default_effort`.
+- **Pi** registers custom providers in `models.json`, writes defaults to `settings.json`, and supports `thinkingLevelMap`.
+- **Step Code** registers custom models in `~/.stepcode/models.json` and writes the default model to `config.toml`.
+- **Claude Code** uses `env.ANTHROPIC_BASE_URL`, `apiKeyHelper`, `model`, and `effortLevel`. Only Anthropic Messages-compatible gateways are supported.
+
+Changes to Copilot, Qwen, Codex, Kimi, Pi, Step, and Claude configuration generally take effect after restarting the target CLI.
+
+## JSON output
+
+Commands that support `--json` use a stable envelope:
+
+```json
+{
+  "ok": true,
+  "data": {}
+}
+```
+
+Errors:
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "missing_env",
+    "message": "Environment variable MY_KEY is not set.",
+    "details": {}
+  }
+}
+```
+
+`details` is optional. Output never contains API keys, and configuration content in `--dry-run --json` is recursively redacted.
+
+## Security
+
+- Prefer `--api-key-env`; do not paste keys into configuration files.
+- `--api-key` stores the key in plain text in the target CLI's configuration and should only be used for temporary testing.
+- Never commit `providers.json`, Qwen `settings.json`, or any other generated model configuration.
+- oh-my-cli does not call model APIs or verify keys; it only writes configuration.
+
+## Development
+
+```powershell
+npm run typecheck
+npm test
+npm run build
+```
+
+The Qwen adapter currently supports the legacy `providers` schema used by the preview build. If a newer `modelProviders` schema is detected, oh-my-cli reports an explicit error instead of overwriting unknown configuration.
+
+## License
+
+MIT

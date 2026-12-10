@@ -1,0 +1,4 @@
+interface:
+  display_name: "oh-my-cli"
+  short_description: "Configure Copilot CLI and Qwen Code models through TUI or CLI"
+  default_prompt: "Use omc to add a model to a local coding CLI"

@@ -1,0 +1,1163 @@
+import os from 'node:os';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Box, Text, measureElement, render, useApp, useInput, useStdin, useWindowSize } from 'ink';
+import Spinner from 'ink-spinner';
+import TextInput from 'ink-text-input';
+import { applyChangePlan } from './change.js';
+import { detectTargets, type TargetStatus } from './detect.js';
+import { OhMyCliError } from './errors.js';
+import { fetchModelsDev, modelEffortLevels, modelHasVision, type ModelsDevCatalog } from './models-dev.js';
+import { inferProtocol, protocolsForTarget, resolveBaseUrl, validateProtocol } from './mapping.js';
+import { TARGET_ADAPTERS, type TargetOptions } from './registry.js';
+import { targetMetadata } from './targets.js';
+import type { AddModelInput, ConfiguredModel, ModelsDevProvider, Protocol, TargetId } from './types.js';
+import { credentialLabel, defaultApiKeyEnvName, parseBoolean, parsePositiveInt, slugify, validateEnvName, validateHttpUrl } from './util.js';
+
+type Step = 'welcome' | 'source' | 'provider' | 'model' | 'config' | 'review' | 'done' | 'error';
+
+interface MouseAreaMetrics {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  onSelect: () => void;
+}
+
+const theme = {
+  bg: '#0b0f14',
+  surface: '#111821',
+  surfaceRaised: '#151e29',
+  border: '#263241',
+  text: '#e6edf3',
+  muted: '#8b98a9',
+  faint: '#556273',
+  accent: '#5eead4',
+  accentSoft: '#10302b',
+  blue: '#79c0ff',
+  yellow: '#d29922',
+  red: '#f85149',
+  green: '#56d364',
+};
+
+const MouseRegistryContext = React.createContext<React.MutableRefObject<Map<string, MouseAreaMetrics>> | null>(null);
+const WheelContext = React.createContext<React.MutableRefObject<((delta: number) => void) | null> | null>(null);
+
+function ScrollView({ children }: { children: React.ReactNode }) {
+  const viewportRef = useRef<React.ElementRef<typeof Box>>(null);
+  const contentRef = useRef<React.ElementRef<typeof Box>>(null);
+  const wheel = React.useContext(WheelContext);
+  const [offset, setOffset] = useState(0);
+  const [maxOffset, setMaxOffset] = useState(0);
+
+  useLayoutEffect(() => {
+    if (!viewportRef.current || !contentRef.current) return;
+    const viewport = measureElement(viewportRef.current);
+    const content = measureElement(contentRef.current);
+    const nextMax = Math.max(0, content.height - viewport.clientHeight);
+    setMaxOffset(nextMax);
+    setOffset((current) => Math.min(current, nextMax));
+  });
+
+  useInput((input, key) => {
+    if (key.pageDown) setOffset((current) => Math.min(maxOffset, current + 10));
+    if (key.pageUp) setOffset((current) => Math.max(0, current - 10));
+  });
+
+  useEffect(() => {
+    if (!wheel) return;
+    wheel.current = (delta) => setOffset((current) => Math.max(0, Math.min(maxOffset, current + delta)));
+    return () => { wheel.current = null; };
+  }, [wheel, maxOffset]);
+
+  return (
+    <Box ref={viewportRef} flexGrow={1} overflowY="hidden">
+      <Box ref={contentRef} contentOffsetY={offset}>
+        {children}
+      </Box>
+    </Box>
+  );
+}
+
+function MouseArea({
+  id,
+  onSelect,
+  children,
+  active,
+  compact,
+  dense,
+}: {
+  id: string;
+  onSelect: () => void;
+  children: React.ReactNode;
+  active?: boolean;
+  compact?: boolean;
+  dense?: boolean;
+}) {
+  const ref = useRef<React.ElementRef<typeof Box>>(null);
+  const registry = React.useContext(MouseRegistryContext);
+  useLayoutEffect(() => {
+    if (!ref.current || !registry) return;
+    const metrics = measureElement(ref.current);
+    if (metrics.width > 0 && metrics.height > 0) {
+      registry.current.set(id, { ...metrics, onSelect });
+    }
+    return () => { registry.current.delete(id); };
+  });
+  return (
+    <Box
+      ref={ref}
+      flexDirection="column"
+      flexShrink={0}
+      paddingX={compact ? 0 : 1}
+      marginBottom={compact || dense ? 0 : 1}
+      backgroundColor={active ? theme.accentSoft : undefined}
+    >
+      {children}
+    </Box>
+  );
+}
+
+interface FormValues {
+  provider: string;
+  modelId: string;
+  providerDisplayName: string;
+  modelDisplayName: string;
+  baseUrl: string;
+  protocol: string;
+  credentialMode: 'env' | 'inline' | 'none';
+  keepExistingCredential: boolean;
+  credentialValue: string;
+  inlineKey: string;
+  contextWindow: string;
+  outputLimit: string;
+  vision: string;
+  tools: string;
+  reasoningEffort: string;
+  setDefault: string;
+}
+
+interface Field {
+  key: keyof FormValues;
+  label: string;
+  placeholder: string;
+  secret?: boolean;
+  choice?: string[];
+  choiceLabels?: string[];
+  advanced?: boolean;
+}
+
+function Panel({ children, title, aside }: { children: React.ReactNode; title: string; aside?: React.ReactNode }) {
+  return (
+    <Box flexDirection="column" marginBottom={1}>
+      <Box justifyContent="space-between" marginBottom={1}>
+        <Box flexDirection="row">
+          <Text color={theme.accent} bold>▍</Text>
+          <Text color={theme.muted} bold>{title}</Text>
+        </Box>
+        {aside}
+      </Box>
+      <Box marginTop={1} flexDirection="column">{children}</Box>
+    </Box>
+  );
+}
+
+function KeyHint({ children }: { children: React.ReactNode }) {
+  return <Text color={theme.faint}>[{children}]</Text>;
+}
+
+function compactPath(filePath: string): string {
+  const home = os.homedir();
+  return filePath.startsWith(home) ? `~${filePath.slice(home.length)}` : filePath;
+}
+
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <Box flexDirection="row" marginBottom={1}>
+      <Box width={12}><Text color={theme.faint}>{label}</Text></Box>
+      <Text color={theme.text}>{value}</Text>
+    </Box>
+  );
+}
+
+function SearchPicker({
+  title,
+  aside,
+  items,
+  search,
+  setSearch,
+  cursor,
+  setCursor,
+  renderItem,
+  onSelect,
+  onBack,
+  loading,
+  error,
+  selectedIds,
+  onToggle,
+  onConfirm,
+}: {
+  title: string;
+  aside?: React.ReactNode;
+  items: Array<{ id: string; label: string; hint?: string }>;
+  search: string;
+  setSearch: (value: string) => void;
+  cursor: number;
+  setCursor: React.Dispatch<React.SetStateAction<number>>;
+  renderItem: (item: { id: string; label: string; hint?: string }) => React.ReactNode;
+  onSelect?: (item: { id: string; label: string; hint?: string }) => void;
+  onBack: () => void;
+  loading?: boolean;
+  error?: string;
+  selectedIds?: string[];
+  onToggle?: (id: string) => void;
+  onConfirm?: (ids: string[]) => void;
+}) {
+  const { rows } = useWindowSize();
+  const visibleCount = Math.max(4, Math.floor((rows - 14) / 2));
+  const [viewport, setViewport] = useState(0);
+  const [searchNonce, setSearchNonce] = useState(0);
+
+  useEffect(() => {
+    setCursor(0);
+  }, [search, setCursor]);
+
+  useEffect(() => {
+    if (cursor < viewport) setViewport(cursor);
+    if (cursor >= viewport + visibleCount) setViewport(cursor - visibleCount + 1);
+  }, [cursor, viewport, visibleCount]);
+
+  useInput((input, key) => {
+    if (key.escape) {
+      onBack();
+      return;
+    }
+    if (key.ctrl) return;
+    if (loading || items.length === 0) return;
+    if (key.upArrow || input === 'k') {
+      setCursor((current) => Math.max(0, current - 1));
+    } else if (key.downArrow || input === 'j') {
+      setCursor((current) => Math.min(items.length - 1, current + 1));
+    } else if (input === ' ' && onToggle && items[cursor]) {
+      onToggle(items[cursor].id);
+      setSearchNonce((current) => current + 1);
+    } else if (key.return && items[cursor]) {
+      if (onConfirm) {
+        onConfirm(selectedIds?.length ? selectedIds : [items[cursor].id]);
+      } else if (onSelect) {
+        onSelect(items[cursor]);
+      }
+    }
+  });
+
+  const visible = items.slice(viewport, viewport + visibleCount);
+
+  return (
+    <Panel title={title} aside={aside}>
+      {loading ? <Text color={theme.muted}><Spinner /> Loading models.dev…</Text> : null}
+      {error ? <Text color={theme.red}>{error}</Text> : null}
+      {!loading && !error ? (
+        <>
+          <Box marginBottom={2}>
+            <Text color={theme.accent}>⌕</Text>
+            <Text> </Text>
+            <TextInput
+              key={searchNonce}
+              placeholder="Filter providers or models…"
+              value={search}
+              onChange={(value: string) => setSearch(onToggle ? value.replaceAll(' ', '') : value)}
+              focus
+            />
+          </Box>
+          {items.length === 0 ? <Text color={theme.faint}>No matches.</Text> : null}
+          {visible.map((item, index) => {
+            const active = cursor === viewport + index;
+            const checked = selectedIds?.includes(item.id) ?? false;
+            return (
+              <MouseArea
+                key={item.id}
+                id={`picker-${item.id}`}
+                active={active}
+                dense
+                onSelect={() => {
+                  setCursor(viewport + index);
+                  if (onToggle) onToggle(item.id);
+                  else onSelect?.(item);
+                }}
+              >
+                <Box flexDirection="row">
+                  <Box width={3}><Text color={active ? theme.accent : theme.faint} bold={active}>{active ? '▸' : ' '}</Text></Box>
+                  {onToggle ? (
+                    <Text color={checked ? theme.accent : theme.faint}>{checked ? '◉' : '○'}</Text>
+                  ) : null}
+                  <Text> </Text>
+                  {renderItem(item)}
+                </Box>
+              </MouseArea>
+            );
+          })}
+          {items.length > visibleCount ? (
+            <Box marginTop={1} paddingTop={1} borderTop={true} borderColor={theme.border}>
+              <Text color={theme.faint}>Showing {visible.length} of {items.length}</Text>
+            </Box>
+          ) : null}
+          <Box marginTop={1}>
+            <Text color={theme.faint}>
+              <KeyHint>↑/↓</KeyHint> move ·
+              {onToggle ? <Text><KeyHint>space</KeyHint> select · </Text> : null}
+              <KeyHint>enter</KeyHint> {onToggle ? 'confirm' : 'select'} · <KeyHint>esc</KeyHint> back
+            </Text>
+          </Box>
+        </>
+      ) : null}
+    </Panel>
+  );
+}
+
+function defaultForm(
+  target: TargetId,
+  provider?: ModelsDevProvider,
+  modelId?: string,
+  existing?: ConfiguredModel,
+): FormValues {
+  const protocol = provider ? inferProtocol(provider, target) : 'openai';
+  let baseUrl = '';
+  if (provider) {
+    try {
+      baseUrl = resolveBaseUrl(provider, target, protocol);
+    } catch {
+      baseUrl = '';
+    }
+  }
+  const selectedModel = provider?.models[modelId ?? ''];
+  return {
+    provider: provider?.id ?? 'my-provider',
+    modelId: modelId ?? '',
+    providerDisplayName: provider?.name ?? 'My Provider',
+    modelDisplayName: selectedModel?.name ?? modelId ?? '',
+    baseUrl,
+    protocol,
+    keepExistingCredential: Boolean(existing),
+    credentialMode: existing
+      ? existing.credential === 'env' || existing.credential === 'command'
+        ? 'env'
+        : existing.credential === 'none'
+          ? 'none'
+          : 'inline'
+      : provider?.env?.[0]
+        ? target === 'codex' || process.env[defaultApiKeyEnvName(provider.id)] ? 'env' : 'inline'
+        : 'none',
+    credentialValue: existing?.credentialEnv ?? (provider ? defaultApiKeyEnvName(provider.id) : ''),
+    inlineKey: '',
+    contextWindow: String(selectedModel?.limit?.context ?? ''),
+    outputLimit: String(selectedModel?.limit?.output ?? ''),
+    vision: String(selectedModel ? modelHasVision(selectedModel) : false),
+    tools: String(selectedModel?.tool_call ?? true),
+    reasoningEffort: modelEffortLevels(selectedModel ?? { id: '', name: '' })[0] ?? '',
+    setDefault: 'false',
+  };
+}
+
+function fieldsFor(target: TargetId, source: 'models.dev' | 'manual', reasoningEfforts: string[] = []): Field[] {
+  const fields: Field[] = [
+    { key: 'provider', label: 'Provider ID', placeholder: 'openrouter' },
+  ];
+  if (source === 'manual') {
+    fields.push({ key: 'modelId', label: 'Model ID', placeholder: 'qwen3-coder' });
+  }
+  fields.push(
+    { key: 'baseUrl', label: 'Base URL', placeholder: 'https://example.com/v1' },
+    { key: 'credentialMode', label: 'API key source', placeholder: 'env', choice: ['env', 'inline', 'none'], choiceLabels: ['env var', 'paste key', 'no auth'] },
+    { key: 'credentialValue', label: 'API key environment variable', placeholder: 'MY_API_KEY', secret: true },
+    { key: 'providerDisplayName', label: 'Provider display name', placeholder: 'OpenRouter', advanced: true },
+    { key: 'protocol', label: 'Protocol', placeholder: 'openai', choice: protocolsForTarget(target), advanced: true },
+  );
+  if (source === 'manual') {
+    fields.push(
+      { key: 'modelDisplayName', label: 'Model display name', placeholder: 'Qwen3 Coder', advanced: true },
+      { key: 'contextWindow', label: 'Context window', placeholder: '128000', advanced: true },
+      { key: 'outputLimit', label: 'Output limit', placeholder: '8192', advanced: true },
+      { key: 'vision', label: 'Vision support', placeholder: 'true', choice: ['true', 'false'], advanced: true },
+      { key: 'tools', label: 'Tool calling', placeholder: 'true', choice: ['true', 'false'], advanced: true },
+    );
+  }
+  if (target === 'copilot' && reasoningEfforts.length > 0) {
+    fields.push({ key: 'reasoningEffort', label: 'Reasoning effort', placeholder: 'default', choice: reasoningEfforts, advanced: true });
+  }
+  fields.push({ key: 'setDefault', label: 'Set as default model', placeholder: 'false', choice: ['true', 'false'], advanced: true });
+  return fields;
+}
+
+function visibleFieldsFor(
+  target: TargetId,
+  values: FormValues,
+  advanced: boolean,
+  source: 'models.dev' | 'manual',
+  reasoningEfforts: string[] = [],
+): Field[] {
+  return fieldsFor(target, source, reasoningEfforts).filter((field) => {
+    if (field.advanced) return advanced;
+    return !(field.key === 'credentialValue' && values.credentialMode === 'none');
+  });
+}
+
+function credentialFocusIndex(target: TargetId, values: FormValues, source: 'models.dev' | 'manual'): number {
+  const fields = visibleFieldsFor(target, values, false, source);
+  const valueIndex = fields.findIndex((field) => field.key === 'credentialValue');
+  if (valueIndex >= 0) return valueIndex;
+  return Math.max(0, fields.findIndex((field) => field.key === 'credentialMode'));
+}
+
+function validateForm(target: TargetId, values: FormValues, source: 'models.dev' | 'manual'): string | null {
+  if (!values.provider.trim()) return 'Provider ID is required.';
+  if (source === 'manual' && !values.modelId.trim()) return 'Model ID is required.';
+  if (!values.baseUrl.trim()) return 'Base URL is required.';
+  try {
+    validateHttpUrl(values.baseUrl);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  try {
+    validateProtocol(target, values.protocol as Protocol);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  if (values.credentialMode === 'env' && !values.keepExistingCredential) {
+    try {
+      validateEnvName(values.credentialValue.trim());
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+  if (values.credentialMode === 'inline' && !values.keepExistingCredential && !values.inlineKey.trim()) {
+    return 'API key is required in inline mode.';
+  }
+  for (const [key, label] of [['contextWindow', 'Context window'], ['outputLimit', 'Output limit']] as const) {
+    if (!values[key].trim()) continue;
+    if (!Number.isInteger(Number(values[key])) || Number(values[key]) <= 0) return `${label} must be a positive integer.`;
+  }
+  return null;
+}
+
+export function TuiApp({
+  options,
+  detector,
+  catalogLoader,
+}: {
+  options: TargetOptions;
+  detector?: typeof detectTargets;
+  catalogLoader?: typeof fetchModelsDev;
+}) {
+  const { exit } = useApp();
+  const { stdin } = useStdin();
+  const { columns, rows } = useWindowSize();
+  const mouseRegistry = useRef(new Map<string, MouseAreaMetrics>());
+  const wheelScroll = useRef<((delta: number) => void) | null>(null);
+  const [step, setStep] = useState<Step>('welcome');
+  const [target, setTarget] = useState<TargetId>('copilot');
+  const [detectedTargets, setDetectedTargets] = useState<TargetStatus[]>([]);
+  const [detecting, setDetecting] = useState(true);
+  const [source, setSource] = useState<'models.dev' | 'manual'>('models.dev');
+  const [catalog, setCatalog] = useState<ModelsDevCatalog | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string>();
+  const [providerSearch, setProviderSearch] = useState('');
+  const [providerCursor, setProviderCursor] = useState(0);
+  const [provider, setProvider] = useState<ModelsDevProvider>();
+  const [modelSearch, setModelSearch] = useState('');
+  const [modelCursor, setModelCursor] = useState(0);
+  const [selectedModelIds, setSelectedModelIds] = useState<string[]>([]);
+  const [modelId, setModelId] = useState<string>();
+  const [form, setForm] = useState<FormValues>(() => defaultForm('copilot'));
+  const [fieldIndex, setFieldIndex] = useState(0);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [formError, setFormError] = useState<string>();
+  const [working, setWorking] = useState(false);
+  const [result, setResult] = useState<string>();
+  const [tuiError, setTuiError] = useState<string>();
+
+  const loadCatalog = useCallback(async () => {
+    setLoading(true);
+    setLoadError(undefined);
+    try {
+      setCatalog(await (catalogLoader ?? fetchModelsDev)());
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (step === 'provider' && source === 'models.dev' && !catalog) void loadCatalog();
+  }, [step, source, catalog, loadCatalog, catalogLoader]);
+
+  useEffect(() => {
+    if (!process.stdout.isTTY) return;
+    const readable = stdin as NodeJS.ReadStream & { read: () => unknown };
+    const originalRead = readable.read.bind(readable);
+    let pending = '';
+    const handleChunk = (chunk: unknown) => {
+      if (typeof chunk !== 'string' && !Buffer.isBuffer(chunk)) return;
+      pending += chunk.toString();
+      const pattern = /\u001B\[<(\d+);(\d+);(\d+)([Mm])/g;
+      let match: RegExpExecArray | null;
+      while ((match = pattern.exec(pending)) !== null) {
+        const button = Number(match[1]);
+        const x = Number(match[2]) - 1;
+        const y = Number(match[3]) - 1;
+        if (match[4] === 'M' && (button & 64) !== 0) {
+          wheelScroll.current?.(button & 1 ? -3 : 3);
+          continue;
+        }
+        if (match[4] !== 'M' || (button & 3) !== 0 || (button & 32) !== 0) continue;
+        const areas = Array.from(mouseRegistry.current.entries());
+        for (let index = areas.length - 1; index >= 0; index -= 1) {
+          const [id, area] = areas[index]!;
+          if (x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height) {
+            mouseRegistry.current.delete(id);
+            area.onSelect();
+            mouseRegistry.current.set(id, area);
+            break;
+          }
+        }
+      }
+      pending = pending.slice(pattern.lastIndex);
+      if (pending.length > 64) pending = '';
+    };
+    readable.read = () => {
+      const chunk = originalRead();
+      handleChunk(chunk);
+      return chunk;
+    };
+    return () => { readable.read = originalRead; };
+  }, [stdin]);
+
+  useEffect(() => {
+    let active = true;
+    void (detector ?? detectTargets)(options).then((targets) => {
+      if (!active) return;
+      setDetectedTargets(targets);
+      setDetecting(false);
+      const firstInstalled = targets.find((entry) => entry.installed);
+      if (firstInstalled && step === 'welcome') {
+        setTarget(firstInstalled.target);
+        setForm(defaultForm(firstInstalled.target));
+        setStep('source');
+      }
+    });
+    return () => { active = false; };
+  }, [options, detector]);
+
+  useInput((input, key) => {
+    if (key.ctrl && input === 'c') {
+      exit();
+      return;
+    }
+    if (step === 'done' || step === 'error') {
+      if (input === 'q' || key.escape || key.return) exit();
+      return;
+    }
+    if (step === 'source') {
+      if (input === '1') setSource('manual');
+      if (input === '2') setSource('models.dev');
+      if (key.leftArrow) setSource('manual');
+      if (key.rightArrow) setSource('models.dev');
+      if (key.upArrow || input === 'k') {
+        const currentIndex = detectedTargets.findIndex((entry) => entry.target === target);
+        const previous = detectedTargets[(currentIndex - 1 + detectedTargets.length) % detectedTargets.length];
+        if (previous) chooseTarget(previous.target);
+      }
+      if (key.downArrow || input === 'j') {
+        const currentIndex = detectedTargets.findIndex((entry) => entry.target === target);
+        const next = detectedTargets[(currentIndex + 1) % detectedTargets.length];
+        if (next) chooseTarget(next.target);
+      }
+      if (key.return) {
+        setFormError(undefined);
+        if (source === 'models.dev') {
+          setProviderSearch('');
+          setStep('provider');
+        } else {
+          setForm(defaultForm(target));
+          setFieldIndex(0);
+          setAdvancedOpen(false);
+          setStep('config');
+        }
+      }
+    } else if (step === 'config') {
+      const fields = visibleFieldsFor(target, form, advancedOpen, source, reasoningEfforts);
+      const field = fields[fieldIndex];
+      if (!field) return;
+      if (key.escape) {
+        setFormError(undefined);
+        setStep(source === 'models.dev' ? 'model' : 'source');
+        return;
+      }
+      if (key.upArrow || (key.tab && key.shift)) {
+        if (fieldIndex === 0 && advancedOpen) {
+          setAdvancedOpen(false);
+          setFieldIndex(0);
+        } else {
+          setFieldIndex((current) => Math.max(0, current - 1));
+        }
+        return;
+      }
+      if (key.downArrow || key.tab) {
+        if (fieldIndex === fields.length - 1 && !advancedOpen) {
+          setAdvancedOpen(true);
+          setFieldIndex(fields.filter((item) => !item.advanced).length);
+        } else {
+          setFieldIndex((current) => Math.min(fields.length - 1, current + 1));
+        }
+        return;
+      }
+      if (field.choice && (key.leftArrow || key.rightArrow)) {
+        const currentIndex = field.choice.indexOf(String(form[field.key]));
+        const nextIndex = Math.max(
+          0,
+          Math.min(field.choice.length - 1, currentIndex + (key.leftArrow ? -1 : 1)),
+        );
+        setForm((current) => ({ ...current, [field.key]: field.choice![nextIndex] }));
+        return;
+      }
+      if (key.ctrl && input === 's') {
+        const error = validateForm(target, form, source);
+        if (error) {
+          setFormError(error);
+          return;
+        }
+        setFormError(undefined);
+        setStep('review');
+        return;
+      }
+      if (key.return) {
+        setFormError(undefined);
+        if (fieldIndex < fields.length - 1) {
+          setFieldIndex((current) => current + 1);
+        } else {
+          const error = validateForm(target, form, source);
+          if (error) {
+            setFormError(error);
+            return;
+          }
+          setStep('review');
+        }
+      }
+    } else if (step === 'review') {
+      if (key.escape || input === 'e') {
+        setFieldIndex(credentialFocusIndex(target, form, source));
+        setAdvancedOpen(false);
+        setFormError(undefined);
+        setStep('config');
+        return;
+      }
+      if (key.return && !working) {
+        const error = validateForm(target, form, source);
+        if (error) {
+          setFormError(error);
+          setStep('config');
+          return;
+        }
+        void applyModels();
+      }
+    }
+  });
+
+  const providerItems = useMemo(() => {
+    if (!catalog) return [];
+    const search = providerSearch.toLowerCase();
+    return catalog.providers
+      .filter(
+        (entry) =>
+          !search ||
+          entry.id.toLowerCase().includes(search) ||
+          entry.name.toLowerCase().includes(search),
+      )
+      .slice(0, 500)
+      .map((entry) => ({
+        id: entry.id,
+        label: entry.name,
+        hint: `${Object.keys(entry.models).length} models · ${entry.api ?? 'no API URL'}`,
+      }));
+  }, [catalog, providerSearch]);
+
+  const modelItems = useMemo(() => {
+    if (!provider) return [];
+    const search = modelSearch.toLowerCase();
+    return Object.values(provider.models)
+      .filter(
+        (entry) =>
+          (!search || entry.id.toLowerCase().includes(search) || entry.name.toLowerCase().includes(search)) &&
+          entry.tool_call !== false,
+      )
+      .slice(0, 1000)
+      .map((entry) => ({
+        id: entry.id,
+        label: entry.name,
+        hint: `tools ${entry.tool_call ? 'yes' : '?'} · vision ${modelHasVision(entry) ? 'yes' : 'no'} · ctx ${entry.limit?.context ?? '?'}`,
+      }));
+  }, [provider, modelSearch]);
+
+  const reasoningEfforts = useMemo(() => {
+    if (target !== 'copilot') return [];
+    if (source === 'manual') return ['low', 'medium', 'high', 'xhigh', 'max'];
+    const lists = selectedModelIds
+      .map((id) => modelEffortLevels(provider?.models[id] ?? { id, name: id }))
+      .filter((levels) => levels.length > 0);
+    if (lists.length === 0) return [];
+    return lists.reduce((current, levels) => current.filter((level) => levels.includes(level)), lists[0]!);
+  }, [target, source, selectedModelIds, provider]);
+
+  function chooseTarget(value: TargetId) {
+    setTarget(value);
+    setForm(defaultForm(value));
+    setFieldIndex(0);
+    setAdvancedOpen(false);
+    setFormError(undefined);
+    setStep('source');
+  }
+
+  function chooseProvider(item: { id: string }) {
+    const selected = catalog?.providers.find((entry) => entry.id === item.id);
+    if (!selected) return;
+    setProvider(selected);
+    setModelSearch('');
+    setModelCursor(0);
+    setSelectedModelIds([]);
+    setStep('model');
+  }
+
+  function toggleModel(id: string) {
+    setSelectedModelIds((current) => (
+      current.includes(id) ? current.filter((value) => value !== id) : [...current, id]
+    ));
+  }
+
+  function confirmModels(ids: string[]) {
+    if (!provider) return;
+    const ordered = Object.values(provider.models)
+      .filter((model) => model.tool_call !== false)
+      .map((model) => model.id)
+      .filter((id) => ids.includes(id));
+    const selected = ordered.length > 0 ? ordered : ids;
+    setSelectedModelIds(selected);
+    setModelId(selected[0] ?? '');
+    const existing = TARGET_ADAPTERS[target].list(options).find(
+      (model) => model.provider === slugify(provider.id) || model.provider === provider.name,
+    );
+    const nextForm = defaultForm(target, provider, selected[0], existing);
+    setForm(nextForm);
+    setFieldIndex(credentialFocusIndex(target, nextForm, source));
+    setAdvancedOpen(false);
+    setFormError(undefined);
+    setStep('config');
+  }
+
+  async function applyModels() {
+    setWorking(true);
+    setTuiError(undefined);
+    const results: string[] = [];
+    try {
+      const values = form;
+      const credentialMode = values.credentialMode as 'env' | 'inline' | 'none';
+      const explicit = !values.keepExistingCredential;
+      const credential: AddModelInput['credential'] = credentialMode === 'env'
+        ? { kind: 'env', explicit, envName: values.credentialValue.trim() }
+        : credentialMode === 'inline'
+          ? { kind: 'inline', explicit, value: values.inlineKey }
+          : { kind: 'none', explicit };
+      if (target === 'qwen' && !values.keepExistingCredential && credential.kind === 'env' && credential.envName && !process.env[credential.envName]) {
+        throw new OhMyCliError(
+          'missing_env',
+          `Environment variable ${credential.envName} is not set. Set it before applying this model.`,
+        );
+      }
+      const modelIds = source === 'models.dev' ? selectedModelIds : [values.modelId.trim()];
+      const selectedEffort = reasoningEfforts.includes(values.reasoningEffort) ? values.reasoningEffort : undefined;
+      for (const [index, model] of modelIds.entries()) {
+        const selectedModel = provider?.models[model];
+        const input: AddModelInput = {
+          target,
+          provider: values.provider.trim(),
+          providerDisplayName: values.providerDisplayName.trim() || undefined,
+          model,
+          displayName: source === 'models.dev' ? selectedModel?.name : values.modelDisplayName.trim() || undefined,
+          baseUrl: values.baseUrl.trim(),
+          protocol: values.protocol as Protocol,
+          credential,
+          contextWindow: source === 'models.dev'
+            ? selectedModel?.limit?.context
+            : parsePositiveInt(values.contextWindow, 'Context window'),
+          outputLimit: source === 'models.dev'
+            ? selectedModel?.limit?.output
+            : parsePositiveInt(values.outputLimit, 'Output limit'),
+          vision: source === 'models.dev' ? selectedModel ? modelHasVision(selectedModel) : undefined : parseBoolean(values.vision, 'Vision support'),
+          tools: source === 'models.dev' ? selectedModel?.tool_call ?? true : parseBoolean(values.tools, 'Tool calling'),
+          reasoning: source === 'models.dev' ? selectedModel?.reasoning : Boolean(selectedEffort),
+          reasoningEffort: source === 'models.dev' && selectedModelIds.length === 1 ? selectedEffort : undefined,
+          reasoningEfforts: source === 'models.dev'
+            ? selectedModel ? modelEffortLevels(selectedModel) : undefined
+            : selectedEffort ? [selectedEffort] : undefined,
+          setDefault: index === 0 ? parseBoolean(values.setDefault, 'Set as default model') : false,
+        };
+        const plan = TARGET_ADAPTERS[target].add(input, options);
+        applyChangePlan(plan, false);
+        results.push(`${plan.selector}\n${plan.changes.map((change) => change.path).join('\n')}`);
+      }
+      setResult(results.join('\n\n'));
+      setStep('done');
+    } catch (error) {
+      setTuiError(error instanceof Error ? error.message : String(error));
+      setStep('error');
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  let content: React.ReactNode;
+
+  if (step === 'welcome') {
+    content = (
+      <Panel title="Welcome to oh-my-cli">
+        {detecting ? (
+          <Box><Text><Spinner /> Detecting installed CLIs…</Text></Box>
+        ) : (
+          <>
+            <Text>Select a detected CLI on the left, then add a model.</Text>
+            <Text color="gray">The first installed CLI is selected automatically.</Text>
+          </>
+        )}
+      </Panel>
+    );
+  } else if (step === 'source') {
+    content = (
+      <Panel title="Configuration source" aside={<Text color={theme.faint}>step 1 / 4</Text>}>
+        <MouseArea id="source-manual" active={source === 'manual'} onSelect={() => setSource('manual')}>
+          <Box flexDirection="row">
+            <Text color={source === 'manual' ? theme.accent : theme.faint} bold>{source === 'manual' ? '▸' : ' '}</Text>
+            <Text> </Text>
+            <Text color={source === 'manual' ? theme.text : theme.muted} bold={source === 'manual'}>Manual configuration</Text>
+          </Box>
+          <Text color={theme.faint}>Bring your own endpoint, protocol and credentials.</Text>
+        </MouseArea>
+        <MouseArea id="source-models-dev" active={source === 'models.dev'} onSelect={() => setSource('models.dev')}>
+          <Box flexDirection="row">
+            <Text color={source === 'models.dev' ? theme.accent : theme.faint} bold>{source === 'models.dev' ? '▸' : ' '}</Text>
+            <Text> </Text>
+            <Text color={source === 'models.dev' ? theme.text : theme.muted} bold={source === 'models.dev'}>models.dev catalog</Text>
+          </Box>
+          <Text color={theme.faint}>Pick providers and coding models from the public catalog.</Text>
+        </MouseArea>
+        <Box marginTop={1}><Text color={theme.faint}><KeyHint>←/→</KeyHint> source · <KeyHint>enter</KeyHint> continue · click to choose</Text></Box>
+      </Panel>
+    );
+  } else if (step === 'provider') {
+    content = (
+      <SearchPicker
+        title="Choose provider"
+        aside={<Text color={theme.faint}>step 2 / 4</Text>}
+        items={providerItems}
+        search={providerSearch}
+        setSearch={setProviderSearch}
+        cursor={providerCursor}
+        setCursor={setProviderCursor}
+        renderItem={(item) => (
+          <Box flexDirection="column">
+            <Text color={theme.text}>{item.label}</Text>
+            {item.hint ? <Text color={theme.faint}>{item.hint}</Text> : null}
+          </Box>
+        )}
+        onSelect={chooseProvider}
+        onBack={() => setStep('source')}
+        loading={loading}
+        error={loadError}
+      />
+    );
+  } else if (step === 'model') {
+    content = (
+      <SearchPicker
+        title={`Choose model · ${provider?.name ?? ''}`}
+        aside={<Text color={selectedModelIds.length > 0 ? theme.accent : theme.faint}>{selectedModelIds.length} selected</Text>}
+        items={modelItems}
+        search={modelSearch}
+        setSearch={setModelSearch}
+        cursor={modelCursor}
+        setCursor={setModelCursor}
+        renderItem={(item) => (
+          <Box flexDirection="column">
+            <Text color={theme.text}>{item.label}</Text>
+            {item.hint ? <Text color={theme.faint}>{item.hint}</Text> : null}
+          </Box>
+        )}
+        onBack={() => setStep('provider')}
+        selectedIds={selectedModelIds}
+        onToggle={toggleModel}
+        onConfirm={confirmModels}
+      />
+    );
+  } else if (step === 'config') {
+    const fields = visibleFieldsFor(target, form, advancedOpen, source, reasoningEfforts);
+    const field = fields[fieldIndex];
+    content = field ? (
+      <Panel
+        title={`Configure ${targetMetadata(target).label} model`}
+        aside={<Text color={theme.faint}>step 3 / 4 · {source === 'models.dev' ? 'shared settings' : 'manual settings'}</Text>}
+      >
+        {fields.map((item, index) => {
+          const active = index === fieldIndex;
+          const isCredentialValue = item.key === 'credentialValue';
+          const inputKey = isCredentialValue && form.credentialMode === 'inline' ? 'inlineKey' : item.key;
+          const value = form[inputKey];
+          const choiceIndex = item.choice ? item.choice.indexOf(String(value)) : -1;
+          const label = isCredentialValue
+            ? form.credentialMode === 'inline' ? 'API key' : 'API key env var'
+            : item.label;
+          const placeholder = isCredentialValue
+            ? form.credentialMode === 'inline'
+              ? form.keepExistingCredential ? 'existing key (unchanged)' : 'Paste API key…'
+              : 'OPENAI_API_KEY'
+            : item.placeholder;
+          return (
+            <MouseArea
+              key={item.key}
+              id={`field-${item.key}`}
+              active={active}
+              onSelect={() => setFieldIndex(index)}
+            >
+              <Box flexDirection="row">
+                <Box width={3}>
+                  <Text color={active ? theme.accent : theme.faint} bold={active}>
+                    {active ? '▸' : ' '}
+                  </Text>
+                </Box>
+                <Box width={24}>
+                  <Text color={active ? theme.text : theme.muted}>{label}</Text>
+                </Box>
+                {item.choice ? (
+                  <Text color={active ? theme.accent : theme.text}>
+                    {item.choiceLabels?.[Math.max(0, choiceIndex)] ?? item.choice[Math.max(0, choiceIndex)] ?? item.placeholder}
+                  </Text>
+                ) : active ? (
+                  <TextInput
+                    placeholder={placeholder}
+                    value={String(value)}
+                    mask={isCredentialValue && form.credentialMode === 'inline' ? '•' : undefined}
+                    focus
+                    onChange={(next: string) => setForm((current) => ({ ...current, [inputKey]: next }))}
+                  />
+                ) : (
+                  <Text color={value ? theme.text : theme.faint}>{value || placeholder}</Text>
+                )}
+              </Box>
+              {isCredentialValue && form.credentialMode === 'env' ? (
+                <>
+                  <Text color={theme.faint}>   {form.keepExistingCredential ? 'Existing credential will be kept unchanged.' : 'The key itself is not written to config.'}</Text>
+                  {form.credentialValue.trim() ? (
+                    <Text color={process.env[form.credentialValue.trim()] ? theme.green : theme.yellow}>
+                      {'   '}{process.env[form.credentialValue.trim()] ? '✓ Environment variable is set' : `⚠ Environment variable ${form.credentialValue.trim()} is not set in this shell`}
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
+              {isCredentialValue && form.credentialMode === 'inline' ? (
+                <Text color={form.keepExistingCredential ? theme.faint : theme.yellow}>
+                  {'   '}{form.keepExistingCredential ? 'Existing credential will be kept unchanged.' : 'The pasted key is stored in plain text in config.'}
+                </Text>
+              ) : null}
+              {isCredentialValue && form.credentialMode === 'none' ? (
+                <Text color={theme.faint}>   Use this for local or unauthenticated endpoints.</Text>
+              ) : null}
+            </MouseArea>
+          );
+        })}
+        {!advancedOpen ? (
+          <Text color={theme.faint}>Advanced options are collapsed. Continue to the last field to expand.</Text>
+        ) : null}
+        {formError ? <Box marginTop={1}><Text color={theme.red}>{formError}</Text></Box> : null}
+        <Box marginTop={1}>
+          <Text color={theme.faint}>
+            <KeyHint>↑/↓</KeyHint> or <KeyHint>tab</KeyHint> field · <KeyHint>←/→</KeyHint> choice ·
+            <Text> </Text>
+            <KeyHint>enter</KeyHint> next · <KeyHint>ctrl+s</KeyHint> review · <KeyHint>esc</KeyHint> back
+          </Text>
+        </Box>
+      </Panel>
+    ) : null;
+  } else if (step === 'review') {
+    const models = source === 'models.dev'
+      ? selectedModelIds.map((id) => provider?.models[id]).filter(Boolean)
+      : undefined;
+    content = (
+      <Panel
+        title={models && models.length > 1 ? `Review ${models.length} models` : 'Review changes'}
+        aside={<Text color={theme.faint}>step 4 / 4</Text>}
+      >
+        <Box flexDirection="column">
+          <SummaryRow label="Provider" value={form.provider} />
+          <SummaryRow label="Endpoint" value={form.baseUrl} />
+          <SummaryRow label="Protocol" value={form.protocol} />
+          <SummaryRow label="Credential" value={form.keepExistingCredential ? 'existing (unchanged)' : credentialLabel({ kind: form.credentialMode as 'env' | 'inline' | 'none', envName: form.credentialMode === 'env' ? form.credentialValue : undefined })} />
+          {models ? (
+            <SummaryRow label="Models" value={`${models.slice(0, 3).map((model) => model!.name).join(' · ')}${models.length > 3 ? ` · +${models.length - 3} more` : ''} (${models.length})`} />
+          ) : (
+            <SummaryRow label="Model" value={form.modelId} />
+          )}
+          {reasoningEfforts.includes(form.reasoningEffort) ? (
+            <SummaryRow label="Effort" value={form.reasoningEffort} />
+          ) : null}
+          <SummaryRow label="Default" value={form.setDefault === 'true' ? 'yes' : 'no'} />
+        </Box>
+        {working ? <Box marginTop={1}><Text color={theme.accent}><Spinner /> Applying…</Text></Box> : null}
+        <Box marginTop={2}>
+          <MouseArea
+            id="review-apply"
+            active
+            onSelect={() => {
+              if (working) return;
+              const error = validateForm(target, form, source);
+              if (error) {
+                setFormError(error);
+                setStep('config');
+                return;
+              }
+              void applyModels();
+            }}
+          >
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+              <Text color={theme.accent} bold>▸ Apply {models && models.length > 1 ? `${models.length} models` : 'model'}</Text>
+              <Text color={theme.faint}>enter</Text>
+            </Box>
+          </MouseArea>
+        </Box>
+        <Box marginTop={1}><Text color={theme.faint}>[e] edit settings · [esc] back</Text></Box>
+      </Panel>
+    );
+  } else if (step === 'done') {
+    content = (
+      <Panel title="Model configured" aside={<Text color={theme.green}>success</Text>}>
+        <Text color={theme.green} bold>✓ Models written</Text>
+        <Box marginTop={1}><Text color={theme.muted}>{result}</Text></Box>
+        <Box marginTop={1}><Text color={theme.faint}>[q] [enter] [esc] to exit</Text></Box>
+      </Panel>
+    );
+  } else {
+    content = (
+      <Panel title="Could not apply model" aside={<Text color={theme.red}>error</Text>}>
+        <Text color={theme.red}>{tuiError ?? 'Unknown error'}</Text>
+        <Box marginTop={1}><Text color={theme.faint}>[q] [enter] [esc] to exit</Text></Box>
+      </Panel>
+    );
+  }
+
+  const sidebarWidth = Math.min(46, Math.max(30, Math.floor(columns * 0.30)));
+  const wideTerminal = columns >= 100;
+  const sidebarActive = step === 'source' || step === 'welcome';
+  return (
+    <MouseRegistryContext.Provider value={mouseRegistry}>
+      <WheelContext.Provider value={wheelScroll}>
+        <Box flexDirection="column" width={columns} height={rows} backgroundColor={theme.bg}>
+          <Box height={1} backgroundColor={theme.surfaceRaised} paddingX={1} justifyContent="space-between">
+            <Box flexDirection="row">
+              <Text color={theme.accent} bold>◆</Text>
+              <Text color={theme.text} bold> oh-my-cli</Text>
+              <Text color={theme.faint}>  /  models</Text>
+            </Box>
+            <Box flexDirection="row">
+              {detectedTargets.map((entry) => (
+                <MouseArea
+                  key={entry.target}
+                  id={`header-${entry.target}`}
+                  compact
+                  active={entry.target === target}
+                  onSelect={() => { if (sidebarActive) chooseTarget(entry.target); }}
+                >
+                  <Text color={entry.target === target ? theme.accent : theme.faint} bold={entry.target === target}>
+                    {entry.target === target ? '▸' : ' '} {targetMetadata(entry.target).shortLabel}
+                  </Text>
+                </MouseArea>
+              ))}
+            </Box>
+          </Box>
+          <Box flexDirection="row" flexGrow={1} borderStyle="single" borderColor={theme.border} overflowY="hidden">
+            <Box flexDirection="column" width={sidebarWidth} flexShrink={0} borderRight backgroundColor={theme.surface} paddingX={1} paddingY={1}>
+              <Box justifyContent="space-between">
+                <Text color={theme.faint} bold>LOCAL CLIS</Text>
+                <Text color={theme.faint}>{detectedTargets.filter((entry) => entry.installed).length} installed</Text>
+              </Box>
+              <Box height={1} />
+              {detecting ? <Box marginTop={1}><Text color={theme.muted}><Spinner /> Scanning…</Text></Box> : null}
+              {detectedTargets.map((entry) => {
+                const active = entry.target === target;
+                const status = !entry.installed
+                  ? 'not installed'
+                  : !entry.configValid
+                    ? 'config invalid'
+                    : `${entry.modelCount} model${entry.modelCount === 1 ? '' : 's'}`;
+                const statusColor = !entry.installed || !entry.configValid ? theme.yellow : theme.green;
+                return (
+                  <MouseArea
+                    key={entry.target}
+                    id={`target-${entry.target}`}
+                    active={active}
+                    onSelect={() => { if (sidebarActive) chooseTarget(entry.target); }}
+                  >
+                    <Box justifyContent="space-between">
+                      <Text color={active ? theme.text : theme.muted} bold={active}>
+                        {active ? '▸' : ' '} {targetMetadata(entry.target).label}
+                      </Text>
+                      <Text color={statusColor}>{status}</Text>
+                    </Box>
+                    <Text color={active ? theme.accent : theme.faint}>{compactPath(entry.configPath)}</Text>
+                    {entry.version ? <Text color={theme.faint}>{entry.version}</Text> : null}
+                    {entry.installed && entry.error ? <Text color={theme.red}>{entry.error}</Text> : null}
+                  </MouseArea>
+                );
+              })}
+              <Box marginTop={1}>
+                <Text color={theme.faint}>
+                  {sidebarActive
+                    ? <><KeyHint>↑/↓</KeyHint> switch CLI</>
+                    : <><KeyHint>esc</KeyHint> back to switch CLI</>}
+                </Text>
+              </Box>
+            </Box>
+            <Box flexDirection="column" flexGrow={1} minWidth={0} paddingX={1} paddingY={1} overflowX="hidden" overflowY="hidden">
+              <ScrollView>{content}</ScrollView>
+            </Box>
+          </Box>
+          <Box height={1} backgroundColor={theme.surfaceRaised} paddingX={1} justifyContent="space-between">
+            <Box flexDirection="row" paddingRight={2}>
+              <Text color={theme.accent}>●</Text>
+              <Text color={theme.muted}> {detecting ? 'detecting' : 'ready'}</Text>
+              <Text color={theme.faint}>  {source} / {target}</Text>
+            </Box>
+            <Text color={theme.faint}>
+              <KeyHint>enter</KeyHint> next <Text> </Text>
+              {wideTerminal ? <><KeyHint>space</KeyHint> select <Text> </Text></> : null}
+              <KeyHint>esc</KeyHint> back <Text> </Text>
+              <KeyHint>ctrl+c</KeyHint> quit
+              {wideTerminal ? <Text> </Text> : null}
+              {wideTerminal ? <Text color={theme.faint}>wheel to scroll</Text> : null}
+            </Text>
+          </Box>
+        </Box>
+      </WheelContext.Provider>
+    </MouseRegistryContext.Provider>
+  );
+}
+
+export async function runTui(options: TargetOptions): Promise<void> {
+  const stdout = process.stdout;
+  const interactive = Boolean(stdout.isTTY);
+  if (interactive) {
+    stdout.write('\u001B[?1049h\u001B[?1000h\u001B[?1006h');
+  }
+  try {
+    const instance = render(<TuiApp options={options} />);
+    await instance.waitUntilExit();
+  } finally {
+    if (interactive) {
+      stdout.write('\u001B[?1000l\u001B[?1006l\u001B[?1049l');
+    }
+  }
+}

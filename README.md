@@ -1,0 +1,286 @@
+# oh-my-cli
+
+[English](README_EN.md)
+
+一个 TypeScript 命令行工具，用 models.dev 或手动填写的信息，为本地 Coding CLI 添加模型配置。支持交互式 TUI 和纯 CLI 两种用法。
+
+支持的本地 Coding CLI：
+
+- GitHub Copilot CLI（`copilot`）
+- Qwen Code（`qwen`）
+- OpenAI Codex（`codex`）
+- Kimi Code（`kimi`）
+- Pi Coding Agent（`pi`）
+- Step Code（`step`）
+- Claude Code（`claude`）
+
+TUI 左侧会自动检测这些 CLI 中已安装的命令，并显示对应配置路径和模型数量。
+
+## 安装
+
+需要 Node.js 20 或更高版本。
+
+```powershell
+npm install
+npm run build
+npm install --global .
+```
+
+验证安装：
+
+```powershell
+omc --help
+omc doctor --json
+```
+
+## 交互式 TUI
+
+直接启动（不带子命令时默认进入 TUI）：
+
+```powershell
+omc
+```
+
+也可以显式运行 `omc tui`。
+
+TUI 会占满整个终端，并进入 alternate screen，采用左右分栏：
+
+- 左侧自动检测本地已支持的 CLI，并显示安装状态、配置路径和已配置模型数量。
+- 来源页可用 `↑/↓` 切换左侧 CLI；进入供应商、模型或配置页后，侧栏只读，需先 `esc` 返回来源页才能切换。
+- 右侧是当前 CLI 的配置工作区。默认自动选中第一个已安装的 CLI。
+- 支持鼠标：点击左侧 CLI、来源选项、搜索结果、表单字段和 Apply 按钮；滚轮滚动右侧内容。
+- 右侧工作区锁定为终端高度，内容超出时可用滚轮或 `PageUp` / `PageDown` 滚动，不会把底部状态栏挤出终端。
+
+常用流程：
+
+1. 在右侧选择配置来源：models.dev 或手动填写
+2. models.dev：搜索并选择提供商，再选择一个或多个模型
+3. 多选：在模型列表中按 `space` 勾选/取消，按 `enter` 确认；也可以直接点击模型
+4. 凭据设置：环境变量已设置时自动使用；未设置时默认进入 `paste key`，可直接粘贴 API Key。也可切换为 `env var` 或 `no auth`
+5. 进入 review，按 `enter` 或点击 Apply 批量写入
+6. 手动填写：在一屏紧凑表单中修改常用字段，高级选项默认折叠
+
+操作键：
+
+- `↑/↓` 或 `j/k`：移动选项或字段；在来源页同时切换左侧 CLI
+- `←/→`：切换配置来源或枚举值
+- `1/2`：在来源页快速选择手动填写 / models.dev
+- `space`：在模型列表中勾选/取消
+- `tab`：在表单字段间移动，到达最后一个字段后继续按可展开高级选项
+- `enter`：选择或进入下一步
+- `ctrl+s`：表单校验后直接进入 review
+- `e`：在 review 页面编辑配置
+- `esc`：返回上一步
+- `PageUp` / `PageDown`：滚动右侧内容
+- `ctrl+c`：退出
+
+推荐使用 `--api-key-env` 对应的环境变量模式；TUI 不会显示密钥本身。
+
+## 命令
+
+```text
+omc doctor [--json]
+omc providers [--search <text>] [--limit <count>] [--json]
+omc models <provider> [--search <text>] [--tool-call-only] [--limit <count>] [--json]
+omc add --target <copilot|qwen|codex|kimi|pi|step|claude> --source <models.dev|manual> ... [--reasoning-effort <low|medium|high|xhigh|max>]
+omc list --target <copilot|qwen|codex|kimi|pi|step|claude> [--json]
+omc remove --target <copilot|qwen|codex|kimi|pi|step|claude> --provider <name> --model <id> [--remove-provider] [--dry-run] [--json]
+```
+
+`add` 和 `remove` 都支持 `--dry-run`。建议首次使用时先预览，再正式写入。
+
+## 从 models.dev 添加
+
+先查看提供商和模型：
+
+```powershell
+omc providers --search deepseek
+omc models deepseek --tool-call-only
+```
+
+添加模型：
+
+```powershell
+$env:DEEPSEEK_API_KEY = "你的密钥"
+
+omc add `
+  --target copilot `
+  --source models.dev `
+  --provider deepseek `
+  --model deepseek-v4-flash `
+  --api-key-env DEEPSEEK_API_KEY `
+  --dry-run
+
+omc add `
+  --target copilot `
+  --source models.dev `
+  --provider deepseek `
+  --model deepseek-v4-flash `
+  --api-key-env DEEPSEEK_API_KEY
+```
+
+然后启动 Copilot CLI：
+
+```powershell
+copilot --model deepseek/deepseek-v4-flash
+```
+
+Qwen Code 使用相同信息：
+
+```powershell
+omc add `
+  --target qwen `
+  --source models.dev `
+  --provider deepseek `
+  --model deepseek-v4-flash `
+  --api-key-env DEEPSEEK_API_KEY
+```
+
+如果没有显式传入 `--api-key-env`，工具会为 models.dev 提供商生成统一前缀的环境变量名：`OMC_<PROVIDER>_API_KEY`（例如 `OMC_OPENROUTER_API_KEY`）。已有配置的凭据不会被自动改名。Copilot CLI 会把密钥读取封装成 `apiKeyCommand`，不把密钥本身写入配置文件。Qwen Code 会写入 `$ENV_NAME` 引用，并要求该环境变量当前可用。
+
+## 手动添加模型
+
+适用于 models.dev 中没有的自定义或本地 OpenAI-compatible 服务：
+
+```powershell
+omc add `
+  --target copilot `
+  --source manual `
+  --provider local `
+  --model qwen3-coder `
+  --base-url http://127.0.0.1:8000/v1 `
+  --protocol openai `
+  --context-window 262144 `
+  --output-limit 65536 `
+  --vision true `
+  --tools true `
+  --no-auth `
+  --set-default
+```
+
+Qwen Code：
+
+```powershell
+omc add `
+  --target qwen `
+  --source manual `
+  --provider local `
+  --model qwen3-coder `
+  --base-url http://127.0.0.1:8000/v1 `
+  --protocol openai `
+  --context-window 262144 `
+  --output-limit 65536 `
+  --no-auth
+```
+
+可用协议：
+
+| 目标 | 协议 |
+| --- | --- |
+| Copilot CLI | `openai`、`anthropic`、`google`、`azure` |
+| Qwen Code | `openai`、`openai-responses`、`anthropic`、`gemini` |
+
+OpenAI-compatible 提供商还可以用 `--wire-api responses` 指定 Responses API。
+
+Copilot 模型会写入 `capabilities.supports.reasoning_effort`，这样 Copilot CLI 的模型选择器可以切换该模型支持的思考强度。传入 `--reasoning-effort high` 时，还会在 `~/.copilot/settings.json` 写入 `"effortLevel": "high"` 作为默认值。TUI 的“高级选项”里同样可以设置。
+
+## 管理已配置模型
+
+```powershell
+omc list --target copilot
+omc list --target qwen --json
+
+omc remove --target copilot --provider local --model qwen3-coder --dry-run
+omc remove --target copilot --provider local --model qwen3-coder --remove-provider
+```
+
+`--remove-provider` 只在该提供商已经没有其他模型时删除提供商。
+
+## 配置文件位置
+
+| 目标 | 默认路径 |
+| --- | --- |
+| Copilot providers | `%USERPROFILE%\.copilot\providers.json` |
+| Copilot settings | `%USERPROFILE%\.copilot\settings.json` |
+| Qwen settings | `%USERPROFILE%\.qwen\settings.json` |
+| Codex config | `%USERPROFILE%\.codex\config.toml` |
+| Kimi Code config | `%USERPROFILE%\.kimi-code\config.toml` |
+| Pi models | `%USERPROFILE%\.pi\agent\models.json` |
+| Pi settings | `%USERPROFILE%\.pi\agent\settings.json` |
+| Step Code models | `%USERPROFILE%\.stepcode\models.json` |
+| Step Code config | `%USERPROFILE%\.stepcode\config.toml` |
+| Claude Code settings | `%USERPROFILE%\.claude\settings.json` |
+
+支持的环境变量覆盖：
+
+- `COPILOT_HOME`
+- `COPILOT_PROVIDERS_CONFIG`
+- `OH_MY_CLI_COPILOT_CONFIG`
+- `OH_MY_CLI_COPILOT_SETTINGS`
+- `QWEN_CODE_HOME` 或 `QWEN_HOME`
+- `OH_MY_CLI_QWEN_SETTINGS`
+- `CODEX_HOME` / `OH_MY_CLI_CODEX_CONFIG`
+- `KIMI_CODE_HOME` / `OH_MY_CLI_KIMI_CONFIG`
+- `PI_CODING_AGENT_DIR` / `OH_MY_CLI_PI_MODELS` / `OH_MY_CLI_PI_SETTINGS`
+- `STEP_CODE_HOME` / `OH_MY_CLI_STEP_MODELS` / `OH_MY_CLI_STEP_CONFIG`
+- `CLAUDE_CONFIG_DIR` / `OH_MY_CLI_CLAUDE_SETTINGS`
+- `OH_MY_CLI_MODELS_DEV_URL`
+
+也可以使用 `--copilot-config <path>` 和 `--qwen-settings <path>`。
+
+Copilot CLI 会在下一次启动时读取 `providers.json`。Qwen Code 当前 preview 的 provider 配置也需要重启后生效。
+
+各 CLI 的配置差异：
+
+- Codex 使用 `model_providers`，API Key 通过 `env_key` 引用环境变量；支持 `model_reasoning_effort`。
+- Kimi Code 使用 `providers` / `models` 表，支持 `api_key_env`、`support_efforts` 和 `default_effort`。
+- Pi 使用 `models.json` 注册自定义 provider/model，默认模型写入 `settings.json`；支持 `thinkingLevelMap`。
+- Step Code 使用 `~/.stepcode/models.json` 注册自定义模型，默认模型写入 `config.toml`。
+- Claude Code 使用 `settings.json` 的 `env.ANTHROPIC_BASE_URL`、`apiKeyHelper`、`model` 和 `effortLevel`；仅支持 Anthropic Messages 兼容网关。
+
+## JSON 输出
+
+所有支持 `--json` 的命令都使用稳定信封：
+
+```json
+{
+  "ok": true,
+  "data": {}
+}
+```
+
+错误示例：
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "missing_env",
+    "message": "Environment variable MY_KEY is not set.",
+    "details": {}
+  }
+}
+```
+
+`details` 可选。输出不会包含 API 密钥；`--dry-run --json` 中的配置内容会递归脱敏。
+
+## 安全说明
+
+- 优先使用 `--api-key-env`，不要把密钥直接写进配置文件。
+- `--api-key` 会把密钥以明文写入目标 CLI 的配置，仅建议用于一次性测试。
+- `providers.json` 和 Qwen `settings.json` 都可能包含明文密钥，不要提交到仓库或分享。
+- 工具不会调用模型 API，也不会验证密钥是否有效；它只写入目标 CLI 的配置。
+
+## 开发
+
+```powershell
+npm run typecheck
+npm test
+npm run build
+```
+
+当前 Qwen Code adapter 只支持安装版本使用的 legacy `providers` 配置。如果检测到新版 `modelProviders` 配置，工具会明确报错而不是覆盖不认识的配置。
+
+## 许可证
+
+MIT
