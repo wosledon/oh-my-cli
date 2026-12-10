@@ -16,11 +16,37 @@ The TUI detects installed commands automatically and shows their configuration p
 
 ## Install
 
-Node.js 20 or newer is required.
+### Binary install (recommended, no Node.js required)
+
+Windows PowerShell:
 
 ```powershell
-npm install
-npm run build
+irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex
+```
+
+Linux / macOS:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh
+```
+
+Releases include standalone executables for Windows x64/arm64, Linux x64/arm64, and macOS x64/arm64. The installers verify the GitHub Release SHA256 checksum. Windows installs to `%LOCALAPPDATA%\Programs\oh-my-cli\bin` and updates the user PATH; Linux / macOS install to `~/.local/bin`.
+
+Install a specific version:
+
+```powershell
+irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.1.0"
+```
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.1.0
+```
+
+### npm install
+
+Node.js 22 or newer is required.
+
+```powershell
 npm install --global .
 ```
 
@@ -277,7 +303,10 @@ Errors:
 npm run typecheck
 npm test
 npm run build
+npm run dist
 ```
+
+`npm run dist` creates a standalone executable for the current platform in `dist-bin/`. The release workflow cross-builds Windows x64, Linux x64/arm64, and macOS x64/arm64, then publishes archives to GitHub Releases.
 
 The Qwen adapter currently supports the legacy `providers` schema used by the preview build. If a newer `modelProviders` schema is detected, oh-my-cli reports an explicit error instead of overwriting unknown configuration.
 

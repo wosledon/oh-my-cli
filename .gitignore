@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-bundle/
+dist-bin/
 *.log
 .tmp/
 coverage/

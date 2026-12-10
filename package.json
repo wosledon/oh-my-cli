@@ -13,10 +13,12 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
-    "build": "tsup src/cli.ts --format esm --target node20 --sourcemap",
+    "build": "tsup src/cli.ts --format esm --target node22 --sourcemap",
+    "build:bundle": "tsup --config tsup.bundle.config.ts",
+    "dist": "npm run build:bundle && node scripts/build-bin.mjs",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts tests/*.test.tsx",
     "start": "tsx src/cli.ts",
@@ -54,7 +56,9 @@
     "@types/node": "^22.15.30",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@yao-pkg/pkg": "^6.26.3",
     "ink-testing-library": "^4.0.0",
+    "react-devtools-core": "^8.0.0",
     "tsup": "^8.5.1",
     "tsx": "^4.20.6",
     "typescript": "^5.8.3"

@@ -18,11 +18,37 @@ TUI 左侧会自动检测这些 CLI 中已安装的命令，并显示对应配�
 
 ## 安装
 
-需要 Node.js 20 或更高版本。
+### 二进制安装（推荐，不需要 Node.js）
+
+Windows PowerShell：
 
 ```powershell
-npm install
-npm run build
+irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex
+```
+
+Linux / macOS：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh
+```
+
+Release 提供 Windows x64/arm64、Linux x64/arm64、macOS x64/arm64 独立可执行文件。安装脚本会校验 GitHub Release 的 SHA256 校验值。Windows 默认安装到 `%LOCALAPPDATA%\Programs\oh-my-cli\bin` 并更新用户 PATH；Linux / macOS 默认安装到 `~/.local/bin`。
+
+指定版本：
+
+```powershell
+irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.1.0"
+```
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.1.0
+```
+
+### npm 安装
+
+需要 Node.js 22 或更高版本。
+
+```powershell
 npm install --global .
 ```
 
@@ -277,7 +303,10 @@ Copilot CLI 会在下一次启动时读取 `providers.json`。Qwen Code 当前 p
 npm run typecheck
 npm test
 npm run build
+npm run dist
 ```
+
+`npm run dist` 会为当前平台生成独立可执行文件到 `dist-bin/`。Release 工作流会交叉构建 Windows x64、Linux x64/arm64、macOS x64/arm64，打包并发布到 GitHub Releases。
 
 当前 Qwen Code adapter 只支持安装版本使用的 legacy `providers` 配置。如果检测到新版 `modelProviders` 配置，工具会明确报错而不是覆盖不认识的配置。
 

@@ -1,0 +1,73 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+            arch: x64
+          - os: windows-11-arm
+            platform: win
+            arch: arm64
+          - os: ubuntu-latest
+            platform: linux
+            arch: x64
+          - os: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+          - os: macos-15-intel
+            platform: macos
+            arch: x64
+          - os: macos-latest
+            platform: macos
+            arch: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:bundle
+      - name: Build executable
+        run: node scripts/build-bin.mjs ${{ matrix.platform }} ${{ matrix.arch }}
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist-bin/omc-${{ matrix.platform }}-${{ matrix.arch }}*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: bins
+      - name: Package release archives
+        run: |
+          mkdir -p release
+          zip -j release/omc-windows-x64.zip bins/bin-win-x64/omc-win-x64.exe
+          zip -j release/omc-windows-arm64.zip bins/bin-win-arm64/omc-win-arm64.exe
+          tar -czf release/omc-linux-x64.tar.gz -C bins/bin-linux-x64 omc-linux-x64
+          tar -czf release/omc-linux-arm64.tar.gz -C bins/bin-linux-arm64 omc-linux-arm64
+          tar -czf release/omc-macos-x64.tar.gz -C bins/bin-macos-x64 omc-macos-x64
+          tar -czf release/omc-macos-arm64.tar.gz -C bins/bin-macos-arm64 omc-macos-arm64
+          cd release
+          sha256sum * > SHA256SUMS
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --generate-notes --verify-tag
