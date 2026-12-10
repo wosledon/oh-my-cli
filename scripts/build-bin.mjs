@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const platformMap = { win32: 'win', darwin: 'macos', linux: 'linux' };
+const platformMap = { win32: 'win', win: 'win', darwin: 'macos', macos: 'macos', linux: 'linux' };
 const archMap = { x64: 'x64', arm64: 'arm64' };
 const args = process.argv.slice(2);
 const platform = platformMap[args[0] ?? process.platform];
