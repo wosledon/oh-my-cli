@@ -47,10 +47,10 @@
 </style>
 <style>
   .omc-app { display: grid; grid-template-columns: 172px minmax(0, 1fr); min-height: 560px; background: #f7f7f4; color: #202124; border: 1px solid rgb(38 37 30 / 12%); border-radius: 12px; overflow: hidden; }
-  .omc-app__side { background: #ecece8; border-right: 1px solid rgb(38 37 30 / 10%); padding: 18px 14px; }
+  .omc-app__side { padding: 18px 14px; }
   .omc-app__brand { display: flex; align-items: center; gap: 8px; font: 500 14px var(--font-mono); margin-bottom: 18px; }
   .omc-app__brand b { color: var(--p-accent); }
-  .omc-app__label { font: 500 11px var(--font-text); color: #77756e; margin: 0 0 8px 4px; }
+  .omc-app__label { font: 500 11px var(--font-text); color: #5f5e57; margin: 0 0 8px 4px; }
   .omc-app__cli { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 6px; color: #65635c; font-size: 12px; }
   .omc-app__cli.is-on { background: #fff; color: #202124; box-shadow: 0 1px 2px rgb(38 37 30 / 8%); }
   .omc-app__cli img { width: 16px; height: 16px; }
@@ -59,15 +59,14 @@
   .omc-app__main { padding: 22px 26px; }
   .omc-app__top { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e4e4df; padding-bottom: 16px; margin-bottom: 20px; }
   .omc-app__top h3 { margin: 0; font: 500 18px var(--font-display); letter-spacing: -.02em; }
-  .omc-app__top span { font: 400 11px var(--font-mono); color: #77756e; }
+  .omc-app__top span { font: 400 11px var(--font-mono); color: #5f5e57; }
   .omc-app__form { display: grid; gap: 15px; }
   .omc-field { display: grid; grid-template-columns: 148px minmax(0, 1fr); align-items: center; gap: 14px; }
-  .omc-field label { font-size: 12px; color: #77756e; }
-  .omc-field input, .omc-field .value { border: 1px solid #deded8; background: #fff; border-radius: 6px; padding: 8px 10px; font: 400 12px var(--font-mono); color: #202124; }
+  .omc-field label { font-size: 12px; color: #5f5e57; }
+  .omc-field input, .omc-field .value { border: 1px solid #deded8; background: #fff; border-radius: 6px; padding: 8px 10px; font: 400 12px var(--font-mono); color: #202124; min-width: 0; overflow-wrap: anywhere; }
   .omc-field.is-active input, .omc-field.is-active .value { border-color: var(--p-accent); box-shadow: 0 0 0 2px rgb(36 86 214 / 10%); }
   .omc-app__actions { display: flex; align-items: center; justify-content: space-between; margin-top: 22px; }
-  .omc-app__actions .btn { min-height: 34px; font-size: 12px; padding-inline: 14px; }
-  .omc-app__hint { font-size: 11px; color: #77756e; }
+  .omc-app__hint { font-size: 11px; color: #5f5e57; }
   .omc-hero-card { position: absolute; left: 32px; bottom: 32px; width: 300px; background: #fff; border: 1px solid rgb(38 37 30 / 10%); border-radius: 10px; box-shadow: 0 16px 40px -20px rgb(38 37 30 / 45%); overflow: hidden; }
   .omc-hero-card__head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid #eeeeea; font: 500 12px var(--font-text); }
   .omc-hero-card__head span { font: 400 10px var(--font-mono); color: #77756e; }
@@ -85,7 +84,7 @@
   .omc-step__screen { border: 1px solid #cfcec9; border-radius: 10px; background: #f7f7f4; overflow: hidden; }
   .omc-step__bar { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid #e2e1dc; }
   .omc-step__bar i { width: 7px; height: 7px; border-radius: 50%; background: #c9c8c2; }
-  .omc-step__bar span { margin-left: 8px; font: 400 10px var(--font-mono); color: #77756e; }
+  .omc-step__bar span { margin-left: 8px; font: 400 10px var(--font-mono); color: #47463f; }
   .omc-step__body { padding: 14px; display: grid; gap: 8px; }
   .omc-step__line { height: 8px; border-radius: 4px; background: #e7e6e1; }
   .omc-step__line:nth-child(2) { width: 72%; background: #d8e0f7; }
@@ -96,36 +95,62 @@
   .omc-feature__search { display: grid; gap: 10px; padding: 18px; }
   .omc-feature__search input { width: 100%; border: 1px solid #cfcec9; background: #fff; border-radius: 6px; padding: 9px 10px; font: 400 12px var(--font-mono); }
   .omc-feature__list { display: grid; gap: 6px; }
-  .omc-feature__list span { padding: 7px 9px; border-radius: 5px; font-size: 11px; color: #65635c; }
+  .omc-feature__list span { padding: 7px 9px; border-radius: 5px; font-size: 11px; color: #47463f; }
   .omc-feature__list span:first-child { background: #fff; color: #202124; box-shadow: 0 1px 2px rgb(38 37 30 / 8%); }
   .omc-feature__key { display: grid; gap: 8px; padding: 18px; }
-  .omc-feature__key b { font: 500 11px var(--font-mono); color: var(--p-accent); }
-  .omc-feature__key span { font: 400 10px/1.5 var(--font-mono); color: #65635c; }
+  .omc-feature__key b { font: 500 11px var(--font-mono); color: #1e46bd; overflow-wrap: anywhere; }
+  .omc-feature__key span { font: 400 10px/1.5 var(--font-mono); color: #47463f; }
   .omc-feature__models { display: grid; gap: 8px; padding: 18px; }
-  .omc-feature__models span { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #65635c; }
+  .omc-feature__models span { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #47463f; }
   .omc-feature__models span:first-child { color: #202124; }
   .omc-feature__models i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #c9c8c2; display: grid; place-items: center; font-style: normal; font-size: 9px; }
   .omc-feature__models span:first-child i { background: var(--p-accent); border-color: var(--p-accent); color: #fff; }
   .omc-feature__effort { display: grid; gap: 10px; padding: 18px; }
-  .omc-feature__effort div { display: flex; justify-content: space-between; font: 400 11px var(--font-mono); color: #65635c; }
+  .omc-feature__effort div { display: flex; justify-content: space-between; font: 400 11px var(--font-mono); color: #47463f; }
   .omc-feature__effort div b { color: #202124; font-weight: 500; }
   .omc-feature__effort .bar { height: 5px; border-radius: 99px; background: #e2e1dc; overflow: hidden; }
   .omc-feature__effort .bar i { display: block; height: 100%; width: 78%; background: var(--p-accent); }
   .install-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
-  .install-card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 24px; background: var(--card, var(--surface)); }
+  .install-card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 24px; background: var(--card, var(--surface)); min-height: 620px; display: flex; flex-direction: column; }
+  .install-card__screen { flex: 1 0 auto; }
   .install-card h3 { margin: 0 0 8px; font: 500 20px var(--font-display); }
   .install-card p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
-  .install-card pre { margin: 0; padding: 14px; border-radius: 8px; background: var(--p-inv-bg); color: var(--p-inv-ink); font: 400 12px/1.6 var(--font-mono); overflow-x: auto; }
-  .copy-btn { margin-top: 12px; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 99px; padding: 7px 12px; font: 500 12px var(--font-text); cursor: pointer; }
-  .copy-btn:hover { background: var(--surface); }
+  .install-card__screen { margin-top: 16px; border: 1px solid #cfcec9; border-radius: 8px; overflow: hidden; background: #f7f7f4; }
+  .install-card__bar { display: flex; align-items: center; gap: 6px; padding: 9px 11px; border-bottom: 1px solid #e2e1dc; }
+  .install-card__bar i { width: 6px; height: 6px; border-radius: 50%; background: #c9c8c2; }
+  .install-card__command { margin: 0; padding: 12px; color: #26251e; font: 400 11px/1.6 var(--font-mono); white-space: pre-wrap; word-break: break-all; }
+  .install-card__command b { color: var(--p-accent); font-weight: 500; }
+  .copy-btn { margin-top: 12px; align-self: start; min-height: 44px; font-size: 16px; padding-inline: 24px; }
   .faq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 48px; }
   .faq details { border-top: 1px solid var(--line); padding: 20px 0; }
   .faq summary { font: 500 18px var(--font-display); cursor: pointer; }
   .faq p { margin: 12px 0 0; color: var(--muted); line-height: 1.65; }
-  .closing__cta.close--word { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: end; }
-  .closing__word { grid-column: 1 / -1; font: 500 clamp(64px, 12vw, 168px)/.9 var(--font-display); letter-spacing: -.06em; margin-top: 48px; color: var(--p-inv-ink); }
+  .faq__icons { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+  .faq__icons img { width: 32px; height: 32px; }
+  #clis .ic-row { min-height: 100px; border-top: 1px solid var(--line); padding-top: 20px; }
+  #clis .ic-tile { width: 56px; height: 56px; border-radius: 12px; }
+  #clis .ic-row strong { display: block; font: 500 20px var(--font-display); }
+  #clis .ic-row span { display: block; margin-top: 6px; color: var(--muted); font-size: 14px; }
+  .clis__terminal { margin-top: 24px; max-width: 880px; margin-inline: auto; min-height: 180px; }
+  #clis .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #clis .span-6, #clis .span-3 { grid-column: span 3; }
+  #product .omc-app { min-height: 400px; }
+  .close__word { font-size: clamp(32px, 9vw, 120px); white-space: normal; overflow: visible; }
+  @media (min-width: 640px) and (max-width: 1023px) {
+    #clis .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #clis .span-6, #clis .span-3 { grid-column: span 6; }
+  }
   @media (max-width: 1023px) { .omc-app { grid-template-columns: 148px minmax(0, 1fr); } .omc-field { grid-template-columns: 118px minmax(0, 1fr); } }
   @media (max-width: 639px) {
+    .nav__actions { display: none; }
+    main > .section:not(.hero), footer.closing { min-height: 100svh !important; }
+    .hero__art { min-height: 320px !important; }
+    .install-card { min-height: 0; }
+    .omc-app__top span { display: none; }
+    .omc-field label, .omc-field .value { min-width: 0; overflow-wrap: anywhere; }
+    .faq__icons { gap: 8px; }
+    .faq__icons img { width: 24px; height: 24px; }
+    #clis .grid { grid-template-columns: 1fr; }
     .omc-app { grid-template-columns: 1fr; min-height: 0; }
     .omc-app__side { display: none; }
     .omc-app__main { padding: 16px; }
@@ -153,9 +178,9 @@
       <div class="nav__item">
         <a class="nav__link" href="#product"><span data-i18n="navProduct">Product</span> <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         <div class="nav__menu"><div class="wrap grid">
-          <div class="menu-col span-3"><p class="t-label" data-i18n="menuModels">Models</p><a href="#product"><span data-i18n="menuCatalog">models.dev catalog</span><span data-i18n="menuCatalogSub">Providers and models</span></a><a href="#features"><span data-i18n="menuMulti">Multi-model setup</span><span data-i18n="menuMultiSub">Apply a set at once</span></a></div>
+          <div class="menu-col span-3"><p class="t-label" data-i18n="menuModels">Search providers</p><a href="#product"><span data-i18n="menuCatalog">models.dev catalog</span><span data-i18n="menuCatalogSub">Providers and models</span></a><a href="#features"><span data-i18n="menuMulti">Multi-model setup</span><span data-i18n="menuMultiSub">Apply a set at once</span></a></div>
           <div class="menu-col span-3"><p class="t-label" data-i18n="menuControl">Control</p><a href="#workflow"><span data-i18n="menuKeys">Keyboard and mouse</span><span data-i18n="menuKeysSub">Built for terminals</span></a><a href="#install"><span data-i18n="menuInstall">Installation</span><span data-i18n="menuInstallSub">Binaries and npm</span></a></div>
-          <a class="menu-card span-3 start-10" href="#product"><div class="panel omc-feature"><div class="omc-feature__search"><input value="deepseek" aria-label="Search providers" readonly><div class="omc-feature__list"><span>DeepSeek</span><span>OpenRouter</span><span>StepFun</span></div></div></div><span class="t-card" data-i18n="menuCardTitle">Search once, configure anywhere</span><span class="t-small muted" data-i18n="menuCardSub">One catalog, seven CLIs</span></a>
+          <a class="menu-card span-3 start-10" href="#product"><div class="panel omc-feature"><div class="omc-feature__search"><div class="value">deepseek</div><div class="omc-feature__list"><span>DeepSeek</span><span>OpenRouter</span><span>StepFun</span></div></div></div><span class="t-card" data-i18n="menuCardTitle">Search once, configure anywhere</span><span class="t-small muted" data-i18n="menuCardSub">One catalog, seven CLIs</span></a>
         </div></div>
       </div>
       <div class="nav__item"><a class="nav__link" href="#clis"><span data-i18n="navClis">CLIs</span></a></div>
@@ -175,7 +200,7 @@
       <div class="hero__text span-5">
         <h1 id="hero-h" data-i18n="heroH1">Model configuration CLI for coding teams</h1>
         <p class="hero__lead" data-i18n="heroLead">oh-my-cli adds models from models.dev or manual endpoints to Copilot, Codex, Kimi, Pi, Step and Claude Code. Pick a provider, set the key, review the config.</p>
-        <div class="btn-row"><a class="btn btn--primary" href="#install"><span data-i18n="download">Download omc</span><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="https://github.com/wosledon/oh-my-cli" target="_blank" rel="noreferrer"><span data-i18n="viewSource">View source</span></a></div>
+        <div class="btn-row"><a class="btn btn--primary" href="#install"><span data-i18n="download">Download omc</span></a><a class="link" href="https://github.com/wosledon/oh-my-cli" target="_blank" rel="noreferrer"><span data-i18n="viewSource">View source</span></a></div>
         <p class="hero__proof" data-i18n="heroProof">7 CLIs · models.dev + manual · no model API calls</p>
       </div>
       <div class="hero__art span-6 start-7" role="img" aria-label="oh-my-cli workspace with Copilot selected and a model ready to configure">
@@ -183,11 +208,11 @@
           <div class="omc-app__side">
             <div class="omc-app__brand"><b>◈</b> oh-my-cli</div>
             <p class="omc-app__label">Local CLIs</p>
-            <div class="omc-app__cli is-on"><img data-icon="github" alt=""> Copilot CLI</div>
-            <div class="omc-app__cli"><img data-icon="openai" alt=""> Codex</div>
-            <div class="omc-app__cli"><img data-icon="si:kimi" alt=""> Kimi Code</div>
-            <div class="omc-app__cli"><img data-icon="claude" alt=""> Claude Code</div>
-            <div class="omc-app__cli"><img data-icon="logos:qwen" alt=""> Qwen Code</div>
+            <div class="omc-app__cli is-on"><img data-icon="github" src="assets/icons/github.svg" alt=""> Copilot CLI</div>
+            <div class="omc-app__cli"><img data-icon="openai" src="assets/icons/openai.svg" alt=""> Codex</div>
+            <div class="omc-app__cli"><img data-icon="si:kimi" src="assets/icons/kimi.svg" alt=""> Kimi Code</div>
+            <div class="omc-app__cli"><img data-icon="claude" src="assets/icons/claude.svg" alt=""> Claude Code</div>
+            <div class="omc-app__cli"><img data-icon="logos:qwen" src="assets/icons/qwen.svg" alt=""> Qwen Code</div>
           </div>
           <div class="omc-app__main">
             <div class="omc-app__top"><h3>Configure Copilot CLI model</h3><span>step 3 / 4</span></div>
@@ -197,7 +222,7 @@
               <div class="omc-field is-active"><label>API key source</label><div class="value">env var</div></div>
               <div class="omc-field"><label>API key env var</label><div class="value">OMC_DEEPSEEK_API_KEY</div></div>
             </div>
-            <div class="omc-app__actions"><span class="omc-app__hint">ctrl+s to review</span><a class="btn btn--primary" href="#workflow"><span data-i18n="review">Review</span></a></div>
+            <div class="omc-app__actions"><span class="omc-app__hint">ctrl+s to review</span><span class="btn btn--primary"><span data-i18n="review">Review</span></span></div>
           </div>
         </div>
         <div class="omc-hero-card" data-m-loop>
@@ -214,18 +239,17 @@
   <section class="section bg-mist" id="product" aria-labelledby="product-h">
     <div class="wrap">
       <div class="section-head"><h2 id="product-h" data-i18n="productH2">One workspace, seven CLIs. <span class="muted" data-i18n="productSub">The left rail reads what is installed.</span></h2></div>
-      <div class="frame" role="img" aria-label="Full oh-my-cli workspace with the CLI rail, provider search and model configuration">
-        <div class="omc-app">
+      <div class="omc-app frame" data-visual role="img" aria-label="Full oh-my-cli workspace with the CLI rail, provider search and model configuration">
           <div class="omc-app__side">
             <div class="omc-app__brand"><b>◈</b> oh-my-cli</div>
             <p class="omc-app__label">Local CLIs</p>
-            <div class="omc-app__cli is-on"><img data-icon="github" alt=""> GitHub Copilot CLI</div>
-            <div class="omc-app__cli"><img data-icon="openai" alt=""> OpenAI Codex</div>
-            <div class="omc-app__cli"><img data-icon="si:kimi" alt=""> Kimi Code</div>
+            <div class="omc-app__cli is-on"><img data-icon="github" src="assets/icons/github.svg" alt=""> GitHub Copilot CLI</div>
+            <div class="omc-app__cli"><img data-icon="openai" src="assets/icons/openai.svg" alt=""> OpenAI Codex</div>
+            <div class="omc-app__cli"><img data-icon="si:kimi" src="assets/icons/kimi.svg" alt=""> Kimi Code</div>
             <div class="omc-app__cli"><span class="ic-spacer" aria-hidden="true"></span> Pi Coding Agent</div>
             <div class="omc-app__cli"><span class="ic-spacer" aria-hidden="true"></span> Step Code</div>
-            <div class="omc-app__cli"><img data-icon="claude" alt=""> Claude Code</div>
-            <div class="omc-app__cli"><img data-icon="logos:qwen" alt=""> Qwen Code</div>
+            <div class="omc-app__cli"><img data-icon="claude" src="assets/icons/claude.svg" alt=""> Claude Code</div>
+            <div class="omc-app__cli"><img data-icon="logos:qwen" src="assets/icons/qwen.svg" alt=""> Qwen Code</div>
           </div>
           <div class="omc-app__main">
             <div class="omc-app__top"><h3 data-i18n="appTitle">Choose a model source</h3><span>1 / 4</span></div>
@@ -234,10 +258,9 @@
               <div class="omc-field is-active"><label data-i18n="sourceCatalog">models.dev catalog</label><div class="value">3,291 providers</div></div>
               <div class="omc-field"><label data-i18n="sourceFilter">Search providers</label><div class="value">deepseek, openrouter, stepfun…</div></div>
             </div>
-            <div class="omc-app__actions"><span class="omc-app__hint" data-i18n="appHint">Mouse, keyboard, both</span><a class="btn btn--primary" href="#workflow"><span data-i18n="seeWorkflow">See the workflow</span></a></div>
+            <div class="omc-app__actions"><span class="omc-app__hint" data-i18n="appHint">Mouse, keyboard, both</span><span class="btn btn--primary"><span data-i18n="seeWorkflow">See the workflow</span></span></div>
           </div>
         </div>
-      </div>
     </div>
   </section>
 
@@ -246,9 +269,9 @@
       <div class="section-head"><h2 id="features-h" data-i18n="featuresH2">Configure models, not config files. <span class="muted" data-i18n="featuresSub">The adapter writes the target schema.</span></h2></div>
       <div class="grid">
         <article class="card card--row card--open span-6">
-          <h3 data-i18n="feat1Title">Search the catalog</h3>
+          <h3 data-i18n="feat1Title">Search providers</h3>
           <p data-i18n="feat1Body">Filter providers by name, API URL and model count without leaving the terminal.</p>
-          <div class="panel"><div class="stage"><div class="omc-feature omc-feature__search"><input value="deep" aria-label="Provider search" readonly><div class="omc-feature__list"><span>DeepSeek</span><span>DeepInfra</span><span>Together AI</span></div></div></div></div>
+          <div class="panel"><div class="stage"><div class="omc-feature omc-feature__search"><div class="value">deep</div><div class="omc-feature__list"><span>DeepSeek</span><span>DeepInfra</span><span>Together AI</span></div></div></div></div>
         </article>
         <article class="card card--row card--open span-6">
           <h3 data-i18n="feat2Title">Set the credential once</h3>
@@ -287,13 +310,14 @@
     <div class="wrap">
       <div class="section-head"><h2 id="clis-h" data-i18n="clisH2">Seven local CLIs. <span class="muted" data-i18n="clisSub">Their real configuration schemas.</span></h2></div>
       <div class="grid">
-        <div class="span-6"><div class="ic-row"><img class="ic-tile" data-icon="github" alt=""><div><strong>GitHub Copilot CLI</strong><span data-i18n="cliCopilot">providers.json · reasoning_effort</span></div></div></div>
-        <div class="span-6"><div class="ic-row"><img class="ic-tile" data-icon="openai" alt=""><div><strong>OpenAI Codex</strong><span data-i18n="cliCodex">config.toml · model_providers</span></div></div></div>
-        <div class="span-3"><div class="ic-row"><img class="ic-tile" data-icon="si:kimi" alt=""><div><strong>Kimi Code</strong><span data-i18n="cliKimi">providers and models</span></div></div></div>
-        <div class="span-3"><div class="ic-row"><img class="ic-tile" data-icon="claude" alt=""><div><strong>Claude Code</strong><span data-i18n="cliClaude">settings.json · env</span></div></div></div>
-        <div class="span-3"><div class="ic-row"><img class="ic-tile" data-icon="logos:qwen" alt=""><div><strong>Qwen Code</strong><span data-i18n="cliQwen">legacy providers schema</span></div></div></div>
-        <div class="span-3"><div class="ic-row"><span class="ic-spacer ic-spacer--tile" aria-hidden="true"></span><div><strong>Step Code</strong><span data-i18n="cliStep">models.json</span></div></div></div>
+        <div class="span-6"><div class="ic-row"><img class="ic-tile" data-icon="github" src="assets/icons/github.svg" alt=""><div><strong>GitHub Copilot CLI</strong><span data-i18n="cliCopilot">providers.json · reasoning_effort</span></div></div></div>
+        <div class="span-6"><div class="ic-row"><img class="ic-tile" data-icon="openai" src="assets/icons/openai.svg" alt=""><div><strong>OpenAI Codex</strong><span data-i18n="cliCodex">config.toml · model_providers</span></div></div></div>
+        <div class="span-3"><div class="ic-row"><img class="ic-tile" data-icon="si:kimi" src="assets/icons/kimi.svg" alt=""><div><strong>Kimi Code</strong><span data-i18n="cliKimi">providers and models</span></div></div></div>
+        <div class="span-3"><div class="ic-row"><img class="ic-tile" data-icon="claude" src="assets/icons/claude.svg" alt=""><div><strong>Claude Code</strong><span data-i18n="cliClaude">settings.json · env</span></div></div></div>
+        <div class="span-3"><div class="ic-row"><img class="ic-tile" data-icon="logos:qwen" src="assets/icons/qwen.svg" alt=""><div><strong>Qwen Code</strong><span data-i18n="cliQwen">legacy providers schema</span></div></div></div>
+        <div class="span-6"><div class="ic-row"><span class="ic-spacer ic-spacer--tile" aria-hidden="true"></span><div><strong>Step Code</strong><span data-i18n="cliStep">models.json</span></div></div></div>
       </div>
+      <div class="clis__terminal omc-step__screen panel" data-visual><div class="omc-step__bar"><i></i><i></i><i></i><span>omc doctor --json</span></div><div class="omc-step__body"><div class="omc-step__line"></div><div class="omc-step__line"></div><div class="omc-step__pill">7 targets detected</div></div></div>
     </div>
   </section>
 
@@ -301,9 +325,9 @@
     <div class="wrap">
       <div class="section-head"><h2 id="install-h" data-i18n="installH2">Install omc in one command. <span class="muted" data-i18n="installSub">Binaries for six platforms, or npm.</span></h2></div>
       <div class="install-grid">
-        <div class="install-card"><h3>Windows</h3><p data-i18n="installWinSub">PowerShell, x64 or ARM64.</p><pre>irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex</pre><button class="copy-btn" type="button" data-copy="irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex" data-i18n="copy">Copy command</button></div>
-        <div class="install-card"><h3>macOS / Linux</h3><p data-i18n="installUnixSub">Shell script, x64 or ARM64.</p><pre>curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh</pre><button class="copy-btn" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh" data-i18n="copy">Copy command</button></div>
-        <div class="install-card"><h3>npm</h3><p data-i18n="installNpmSub">Node.js 22 or newer.</p><pre>npm install --global oh-my-cli</pre><button class="copy-btn" type="button" data-copy="npm install --global oh-my-cli" data-i18n="copy">Copy command</button></div>
+        <div class="install-card"><h3>Windows</h3><p data-i18n="installWinSub">PowerShell, x64 or ARM64.</p><div class="install-card__screen panel" data-visual><div class="install-card__bar"><i></i><i></i><i></i></div><pre class="install-card__command"><b>$</b> irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex</pre></div><button class="btn btn--secondary copy-btn" type="button" data-copy="irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex" data-i18n="copy">Copy command</button></div>
+        <div class="install-card"><h3>macOS / Linux</h3><p data-i18n="installUnixSub">Shell script, x64 or ARM64.</p><div class="install-card__screen panel" data-visual><div class="install-card__bar"><i></i><i></i><i></i></div><pre class="install-card__command"><b>$</b> curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh</pre></div><button class="btn btn--secondary copy-btn" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh" data-i18n="copy">Copy command</button></div>
+        <div class="install-card"><h3>npm</h3><p data-i18n="installNpmSub">Node.js 22 or newer.</p><div class="install-card__screen panel" data-visual><div class="install-card__bar"><i></i><i></i><i></i></div><pre class="install-card__command"><b>$</b> npm install --global oh-my-cli</pre></div><button class="btn btn--secondary copy-btn" type="button" data-copy="npm install --global oh-my-cli" data-i18n="copy">Copy command</button></div>
       </div>
     </div>
   </section>
@@ -311,6 +335,7 @@
   <section class="section" id="faq" aria-labelledby="faq-h">
     <div class="wrap">
       <div class="section-head"><h2 id="faq-h" data-i18n="faqH2">Questions about configuration. <span class="muted" data-i18n="faqSub">The short answers.</span></h2></div>
+      <div class="faq__icons" aria-hidden="true"><img data-icon="github" src="assets/icons/github.svg" alt=""><img data-icon="openai" src="assets/icons/openai.svg" alt=""><img data-icon="si:kimi" src="assets/icons/kimi.svg" alt=""><img data-icon="claude" src="assets/icons/claude.svg" alt=""><img data-icon="logos:qwen" src="assets/icons/qwen.svg" alt=""></div>
       <div class="faq">
         <details open><summary data-i18n="faq1Q">Does oh-my-cli call the model API?</summary><p data-i18n="faq1A">No. It writes the target CLI configuration and does not verify the key. Restart the target CLI after changing providers.</p></details>
         <details open><summary data-i18n="faq2Q">Where does the API key go?</summary><p data-i18n="faq2A">Prefer an environment variable. Copilot stores a command that reads it; Qwen, Kimi and Pi store a reference. Inline keys are masked in the TUI and stored in plain text.</p></details>
@@ -320,19 +345,19 @@
     </div>
   </section>
 </main>
-<footer class="footer closing" aria-labelledby="close-h">
+<footer class="footer closing footer--statement" aria-labelledby="close-h">
   <div class="wrap">
     <div class="closing__cta close--word">
       <div class="section-head"><h2 id="close-h" data-i18n="closeH2">Configure your next model in oh-my-cli</h2></div>
-      <a class="btn btn--primary btn--xl" href="#install"><span data-i18n="download">Download omc</span><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-      <div class="closing__word" aria-hidden="true">oh-my-cli</div>
+      <a class="btn btn--primary btn--xl" href="#install"><span data-i18n="download">Download omc</span></a>
+      <div class="close__word" aria-hidden="true">oh-my-cli</div>
       <div class="closing__links">
         <div class="grid">
           <div class="span-6 stack-5"><a class="nav__logo" href="#top"><span class="mark" data-mark="arc" aria-hidden="true"></span><span data-i18n="brand">oh-my-cli</span></a><p class="footer__lede" data-i18n="footerLede">Model configuration for local coding CLIs.</p></div>
           <div class="span-3 start-7 footer__col"><h3 data-i18n="footerProduct">Product</h3><ul><li><a href="#product">Product</a></li><li><a href="#clis">CLIs</a></li><li><a href="#install">Install</a></li></ul></div>
           <div class="span-3 footer__col"><h3 data-i18n="footerLegal">Legal</h3><ul><li><a href="privacy.html">Privacy</a></li><li><a href="terms.html">Terms</a></li><li><a href="https://github.com/wosledon/oh-my-cli">GitHub</a></li></ul></div>
         </div>
-        <div class="footer__legal"><span>© 2026 wosledon</span><span data-i18n="trademarks">Product names and logos are trademarks of their owners.</span></div>
+        <div class="footer__legal"><span>© 2026 wosledon</span><span data-i18n="trademarks">Product names and logos are trademarks of their owners.</span><button class="nav__link lang-toggle" type="button" data-lang-toggle aria-label="Switch language"><span data-lang-label>中文</span></button></div>
       </div>
     </div>
   </div>
