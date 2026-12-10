@@ -1,6 +1,7 @@
 param(
   [string]$Version = "",
-  [string]$Destination = ""
+  [string]$Destination = "",
+  [switch]$UpdatePath = $true
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,9 +40,11 @@ try {
   New-Item -ItemType Directory -Path $Destination -Force | Out-Null
   Copy-Item $Binary.FullName (Join-Path $Destination "omc.exe") -Force
 
-  $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
-  if ($UserPath -notlike "*$Destination*") {
-    [Environment]::SetEnvironmentVariable("Path", ($UserPath.TrimEnd(";") + ";" + $Destination), "User")
+  if ($UpdatePath) {
+    $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    if ($UserPath -notlike "*$Destination*") {
+      [Environment]::SetEnvironmentVariable("Path", ($UserPath.TrimEnd(";") + ";" + $Destination), "User")
+    }
   }
 
   Write-Host "Installed oh-my-cli to $Destination"
