@@ -5,3 +5,4 @@ dist-bin/
 *.log
 .tmp/
 coverage/
+.taste-skill/
