@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="zh-CN" data-type="software" data-radius="sharp" data-ground="sky" data-buttons="arrow" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>oh-my-cli：本地 Coding CLI 的模型配置工具</title>
+<meta name="description" content="一个 TUI 和一个 CLI，把 models.dev 或手动填写的模型写入 GitHub Copilot CLI、Qwen Code、Codex、Kimi Code、Pi、Step Code 与 Claude Code 的原生配置。">
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<meta property="og:type" content="website">
+<meta property="og:title" content="oh-my-cli：本地 Coding CLI 的模型配置工具">
+<meta property="og:description" content="七个 Coding CLI，一个全屏 TUI。先预览，再写入原生配置。">
+<meta property="og:image" content="https://wosledon.github.io/oh-my-cli/share.jpg">
+<meta property="og:url" content="https://wosledon.github.io/oh-my-cli/">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wosledon.github.io/oh-my-cli/share.jpg">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0a0d14">
+<link rel="canonical" href="https://wosledon.github.io/oh-my-cli/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<link rel="stylesheet" href="assets/ui/base.css">
+<style>
+:root {
+  --p-bg: #0a0d14; --p-surface: #131824; --p-ink: #e9edf3; --p-muted: #8891a1;
+  --p-accent: #5ab9fc; --p-accent-ink: #0a0d14; --p-action: #5ab9fc; --p-action-ink: #0a0d14;
+  --p-inv-bg: #e9edf3; --p-inv-surface: #d7dbe1; --p-inv-ink: #0a0d14; --p-inv-muted: #54575f;
+  --p-inv-accent: #0a0d14; --p-inv-accent-ink: #e9edf3; --p-inv-action: #0a0d14; --p-inv-action-ink: #e9edf3;
+  --font-display: "Host Grotesk", system-ui, sans-serif;
+  --font-text: "Host Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.04em;
+}
+/* the page CSS lives inside the drawn product visuals: the TUI window, its panes and the small screens
+   on the feature cards. Everything else is the system's. */
+.omc-window, .omc-desk, .omc-mini {
+  --omc-bg: #0b111c; --omc-panel: #0e1624; --omc-panel-2: #121c2e;
+  --omc-line: color-mix(in oklab, #dfe9ff 10%, transparent);
+  --omc-line-2: color-mix(in oklab, #dfe9ff 18%, transparent);
+  --omc-ink: #e9edf3; --omc-muted: #aab6c8;
+  --omc-accent: var(--p-accent); --omc-accent-ink: #08111f;
+  --omc-green: #6fdd9b; --omc-red: #ff9a9a;
+  color-scheme: dark;
+}
+/* ---- hero: the terminal window fills the picture column ---- */
+.omc-window { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--omc-bg); border: 1px solid var(--omc-line-2); border-radius: var(--r-lg);
+  box-shadow: 0 28px 70px -42px rgb(0 0 0 / .95); }
+.omc-window > .omc-tui { height: 100%; }
+.omc-tui { display: flex; flex-direction: column; min-height: 0; width: 100%;
+  background: var(--omc-bg); color: var(--omc-ink); font: 400 12px/18px var(--font-mono); text-align: left; letter-spacing: 0; }
+.omc-chrome { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 14px; flex: none;
+  border-bottom: 1px solid var(--omc-line); background: var(--omc-panel); }
+.omc-dots { display: flex; gap: 6px; flex: none; }
+.omc-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--omc-line-2); }
+.omc-chrome__title { font-size: 12px; color: var(--omc-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.omc-chrome__meta { margin-left: auto; color: var(--omc-muted); font-size: 11px; white-space: nowrap; }
+.omc-tui__body { display: grid; grid-template-columns: minmax(0, 218px) minmax(0, 1fr); flex: 1; min-height: 0; }
+.omc-side { display: flex; flex-direction: column; min-height: 0; padding: 10px 10px 8px;
+  border-right: 1px solid var(--omc-line); background: color-mix(in oklab, var(--omc-panel) 72%, var(--omc-bg)); }
+.omc-side__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 6px 8px; color: var(--omc-muted); font-size: 11px; }
+.omc-clis { display: grid; gap: 2px; }
+.omc-cli { display: grid; grid-template-columns: 8px minmax(0, 1fr); grid-template-rows: auto auto auto; column-gap: 8px; align-items: start;
+  padding: 6px 8px; border-radius: 4px; }
+.omc-cli.is-active { background: color-mix(in oklab, var(--omc-accent) 13%, transparent); box-shadow: inset 2px 0 0 var(--omc-accent); }
+.omc-cli__dot { width: 6px; height: 6px; margin-top: 6px; border-radius: 50%; background: var(--omc-green); }
+.omc-cli__name { grid-column: 2; font-size: 12px; line-height: 16px; color: var(--omc-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.omc-cli__meta { grid-column: 2; font-size: 11px; line-height: 14px; color: var(--omc-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.omc-cli__path { grid-column: 2; font-size: 11px; line-height: 14px; color: color-mix(in oklab, var(--omc-muted) 76%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.omc-side__sources { margin-top: auto; padding: 10px 6px 0; border-top: 1px solid var(--omc-line); display: grid; gap: 5px; }
+.omc-side__label { color: var(--omc-muted); font-size: 11px; }
+.omc-source { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; border-radius: 3px; color: var(--omc-muted); font-size: 11px; }
+.omc-source.is-on { color: var(--omc-ink); background: color-mix(in oklab, var(--omc-accent) 9%, transparent); }
+.omc-source b { font-weight: 400; color: var(--omc-accent); }
+.omc-side__keys { display: flex; gap: 10px; padding: 8px 6px 0; margin-top: 8px; border-top: 1px solid var(--omc-line); color: var(--omc-muted); font-size: 11px; }
+.omc-main { display: flex; flex-direction: column; min-height: 0; padding: 12px 14px 0; background: var(--omc-bg); }
+.omc-main__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--omc-line); }
+.omc-crumb { color: var(--omc-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.omc-crumb b { color: var(--omc-ink); font-weight: 500; }
+.omc-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; flex: none;
+  border: 1px solid var(--omc-line-2); border-radius: 3px; color: var(--omc-muted); font-size: 11px; }
+.omc-search { display: flex; align-items: center; gap: 8px; height: 36px; margin: 12px 0; padding: 0 10px; flex: none;
+  border: 1px solid color-mix(in oklab, var(--omc-accent) 46%, transparent); border-radius: 4px;
+  background: color-mix(in oklab, var(--omc-accent) 6%, var(--omc-panel)); }
+.omc-search svg { width: 14px; height: 14px; fill: none; stroke: var(--omc-muted); stroke-width: 1.6; stroke-linecap: round; }
+.omc-search__q { color: var(--omc-ink); }
+.omc-caret { width: 7px; height: 14px; flex: none; background: var(--omc-accent); }
+.omc-search__hint { margin-left: auto; color: var(--omc-muted); font-size: 11px; }
+.omc-providers { display: flex; gap: 6px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--omc-line); flex: none; }
+.omc-provider { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border: 1px solid transparent; border-radius: 3px; color: var(--omc-muted); font-size: 11px; }
+.omc-provider.is-on { color: var(--omc-accent); border-color: color-mix(in oklab, var(--omc-accent) 46%, transparent); background: color-mix(in oklab, var(--omc-accent) 8%, transparent); }
+.omc-models { display: grid; gap: 2px; padding: 10px 0; flex: none; }
+.omc-model { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px; border-radius: 3px; color: var(--omc-muted); }
+.omc-model.is-on { background: color-mix(in oklab, var(--omc-accent) 10%, transparent); color: var(--omc-ink); }
+.omc-check { display: grid; place-items: center; width: 14px; height: 14px; border: 1px solid var(--omc-line-2); border-radius: 2px; color: transparent; font-size: 10px; line-height: 1; }
+.omc-model.is-on .omc-check { background: var(--omc-accent); border-color: var(--omc-accent); color: var(--omc-accent-ink); }
+.omc-model__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.omc-tag { padding: 1px 5px; border: 1px solid var(--omc-line); border-radius: 3px; color: var(--omc-muted); font-size: 11px; white-space: nowrap; }
+.omc-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 14px; margin-top: auto; padding: 10px 12px;
+  border: 1px solid var(--omc-line); border-radius: 4px; background: var(--omc-panel); flex: none; }
+.omc-detail > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+.omc-label { color: var(--omc-muted); font-size: 11px; }
+.omc-detail b { color: var(--omc-ink); font-weight: 400; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.omc-review-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 10px 2px; flex: none;
+  border-top: 1px solid var(--omc-line); color: var(--omc-muted); font-size: 11px; }
+.omc-review-bar b { color: var(--omc-ink); font-weight: 500; }
+.omc-apply { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 3px;
+  background: var(--omc-accent); color: var(--omc-accent-ink); font-weight: 500; font-size: 11px; white-space: nowrap; }
+.omc-status { display: flex; gap: 14px; padding: 8px 2px 10px; color: var(--omc-muted); font-size: 11px; flex: none; }
+.omc-targets { display: grid; gap: 4px; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--omc-line); border-radius: 4px; background: color-mix(in oklab, var(--omc-panel) 70%, transparent); flex: none; }
+.omc-targets__head { color: var(--omc-muted); font-size: 11px; }
+.omc-target { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--omc-ink); font-size: 11px; }
+.omc-target span:last-child { color: var(--omc-green); }
+.omc-catalog { flex: 1; min-height: 0; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--omc-line); overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+.omc-catalog__head { padding: 0 8px 4px; color: var(--omc-muted); font-size: 11px; }
+.omc-cat-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; min-height: 26px; padding: 0 8px; border-radius: 3px; color: var(--omc-muted); font-size: 11px; }
+.omc-cat-row:nth-child(odd) { background: color-mix(in oklab, var(--omc-ink) 3%, transparent); }
+.omc-cat__name { color: var(--omc-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.omc-cat__tag { padding: 1px 5px; border: 1px solid var(--omc-line); border-radius: 3px; font-size: 10px; }
+/* ---- the app frame: the review screen on the one light band ---- */
+.app.ui.omc-desk { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); grid-template-rows: 40px minmax(0, 1fr);
+  margin-top: 0; background: var(--omc-bg); border: 1px solid var(--omc-line-2); border-radius: var(--r-lg);
+  box-shadow: 0 34px 90px -54px rgb(0 0 0 / .9); overflow: hidden; }
+.omc-desk > .omc-chrome { grid-column: 1 / -1; grid-row: 1; height: 40px; }
+.omc-desk__list { grid-column: 1; grid-row: 2; min-height: 0; display: flex; border-right: 1px solid var(--omc-line); }
+.omc-desk__list .omc-side { width: 100%; border-right: 0; }
+.omc-desk .omc-side__sources, .omc-desk .omc-side__keys { display: none; }
+.omc-desk__open { grid-column: 2; grid-row: 2; min-height: 0; display: flex; overflow: hidden; }
+.omc-rev { display: flex; flex-direction: column; min-height: 0; width: 100%; padding: 12px 16px 0; background: var(--omc-bg); color: var(--omc-ink); }
+.omc-rev__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--omc-line); }
+.omc-rev__title { margin-top: 14px; color: var(--omc-ink); font-size: 16px; line-height: 22px; }
+.omc-rev__sub { margin-top: 4px; color: var(--omc-muted); font-size: 11px; }
+.omc-file { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding: 7px 10px;
+  border: 1px solid var(--omc-line); border-radius: 3px; background: var(--omc-panel); font-size: 11px; }
+.omc-file__path { color: var(--omc-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.omc-file__tag { color: var(--omc-green); flex: none; }
+.omc-change { display: grid; grid-template-columns: 16px 76px minmax(0, 1fr) auto; gap: 8px; align-items: center;
+  margin-left: 10px; padding: 6px 10px; border-left: 1px solid var(--omc-line); font-size: 11px; }
+.omc-change__key { color: var(--omc-muted); }
+.omc-change__val { color: var(--omc-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.omc-change__meta { color: var(--omc-muted); white-space: nowrap; }
+.omc-add { color: var(--omc-green); }
+.omc-mod { color: var(--omc-accent); }
+.omc-note { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 10px; border-radius: 3px;
+  background: color-mix(in oklab, var(--omc-accent) 7%, transparent); color: var(--omc-muted); font-size: 11px; }
+.omc-note__dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--omc-accent); }
+.omc-diff { flex: 1; min-height: 0; margin-top: 12px; border: 1px solid var(--omc-line); border-radius: 4px; overflow: hidden;
+  background: color-mix(in oklab, var(--omc-panel) 88%, black); }
+.omc-diff__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 10px;
+  border-bottom: 1px solid var(--omc-line); color: var(--omc-muted); font-size: 11px; }
+.omc-diff__line { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 6px; align-items: center; padding: 0 10px; font-size: 11px; line-height: 26px; }
+.omc-diff__line > span { color: var(--omc-green); }
+.omc-diff__line code { font: inherit; color: color-mix(in oklab, var(--omc-ink) 86%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.omc-rev__foot { display: flex; align-items: center; gap: 12px; padding: 10px 0; margin-top: 12px; border-top: 1px solid var(--omc-line);
+  color: var(--omc-muted); font-size: 11px; flex: none; }
+.omc-rev__foot .omc-apply { margin-left: auto; }
+.omc-kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; margin-right: 4px;
+  border: 1px solid var(--omc-line-2); border-radius: 3px; color: var(--omc-muted); font-size: 10px; line-height: 1; }
+/* ---- the small screens on the three feature cards ---- */
+#features .card > .panel.omc-panel { --p-h: 300px; margin-top: 24px; margin-bottom: 0; background: var(--omc-bg); background-image: none; border-radius: var(--r-md); }
+#features .card > .panel.omc-panel::before { display: none; }
+#features .card > .panel.omc-panel::after { box-shadow: inset 0 0 0 1px var(--omc-line); }
+.omc-mini { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 12px; overflow: hidden;
+  background: var(--omc-bg); color: var(--omc-ink); font: 400 11px/16px var(--font-mono); }
+.omc-mini__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 8px;
+  border-bottom: 1px solid var(--omc-line); color: var(--omc-muted); }
+.omc-mini__ok { color: var(--omc-green); }
+.omc-mini__list { display: grid; gap: 2px; }
+.omc-mini__row { display: grid; grid-template-columns: 8px minmax(0, 0.8fr) minmax(0, 1.2fr); align-items: center; gap: 8px;
+  min-height: 28px; padding: 0 6px; border-radius: 3px; color: var(--omc-ink); }
+.omc-mini__row.is-on { background: color-mix(in oklab, var(--omc-accent) 9%, transparent); }
+.omc-mini__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--omc-green); }
+.omc-mini__path { color: var(--omc-muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.omc-mini__foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--omc-line); color: var(--omc-muted); }
+.omc-mini__search { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 3px;
+  border: 1px solid color-mix(in oklab, var(--omc-accent) 42%, transparent); background: color-mix(in oklab, var(--omc-accent) 6%, var(--omc-panel)); color: var(--omc-ink); }
+.omc-mini__search svg { width: 12px; height: 12px; fill: none; stroke: var(--omc-muted); stroke-width: 1.6; stroke-linecap: round; }
+.omc-mini__providers { display: flex; gap: 5px; flex-wrap: wrap; }
+.omc-mini__provider { padding: 2px 7px; border: 1px solid var(--omc-line); border-radius: 3px; color: var(--omc-muted); }
+.omc-mini__provider.is-on { color: var(--omc-accent); border-color: color-mix(in oklab, var(--omc-accent) 42%, transparent); }
+.omc-mini__models { display: grid; gap: 2px; }
+.omc-mini__model { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 7px; min-height: 28px; padding: 0 7px; border-radius: 3px; color: var(--omc-muted); }
+.omc-mini__model.is-on { color: var(--omc-ink); background: color-mix(in oklab, var(--omc-accent) 9%, transparent); }
+.omc-mini__box { display: grid; place-items: center; width: 12px; height: 12px; border: 1px solid var(--omc-line-2); border-radius: 2px; color: transparent; }
+.omc-mini__box svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.omc-mini__model.is-on .omc-mini__box { background: var(--omc-accent); border-color: var(--omc-accent); color: var(--omc-accent-ink); }
+.omc-mini__tag { padding: 1px 5px; border: 1px solid var(--omc-line); border-radius: 3px; color: var(--omc-muted); font-size: 10px; }
+.omc-mini .omc-file { margin-top: 0; }
+.omc-mini .omc-change { margin-left: 6px; padding: 4px 8px; grid-template-columns: 14px 64px minmax(0, 1fr); }
+.omc-mini .omc-change__meta { display: none; }
+.omc-mini .omc-diff { margin-top: 0; flex: none; }
+.omc-mini .omc-diff__line { line-height: 22px; }
+.omc-mini .omc-rev__foot { margin-top: auto; padding-top: 8px; }
+/* ---- the safety terminal (the one split that shows --dry-run) ---- */
+#safety .frame.omc-frame-review { --ratio: 80%; padding: 0; border: 1px solid var(--omc-line-2); background: var(--omc-bg); overflow: hidden; }
+#safety .omc-frame-review .omc-mini { width: 100%; padding: 18px; font-size: 12px; line-height: 19px; }
+.omc-termline { display: flex; align-items: baseline; gap: 8px; white-space: pre; color: var(--omc-ink); font: 400 12px/19px var(--font-mono); }
+.omc-termline.is-gap { height: 8px; }
+.omc-prompt { color: var(--omc-muted); }
+.omc-termfile { color: var(--omc-accent); }
+.omc-termval { color: color-mix(in oklab, var(--omc-ink) 84%, transparent); }
+.omc-termok { color: var(--omc-green); }
+@media (max-width: 639px) { .omc-termline { white-space: pre-wrap; } }
+/* ---- the install commands ---- */
+.omc-cmd { display: flex; flex-direction: column; min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.omc-cmd--source { margin-top: var(--s-4); }
+.omc-install-terminal { --ratio: 20.5%; margin-top: var(--s-5); padding: 0; border: 1px solid var(--omc-line-2); background: var(--omc-bg); align-items: stretch; justify-content: flex-start; overflow: hidden; }
+.omc-install-terminal .omc-mini { width: 100%; padding: 16px 18px; }
+.omc-install-terminal .omc-termline { white-space: pre-wrap; overflow-wrap: anywhere; }
+.omc-cmd__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.omc-cmd__title { font-size: 14px; font-weight: 500; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.omc-cmd pre { margin: 0; padding: 18px 16px; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: color-mix(in oklab, var(--ink) 4%, var(--card)); }
+.omc-cmd code { font: 400 12px/1.7 var(--font-mono); color: var(--ink); white-space: inherit; }
+.omc-copy { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 10px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: transparent; color: var(--ink);
+  font: 500 13px/1 var(--font-text); cursor: pointer; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.omc-copy:hover { background: color-mix(in oklab, var(--ink) 7%, transparent); border-color: var(--ink); }
+.omc-copy:active { transform: translateY(1px); }
+.omc-copied { font-size: var(--t-small); color: var(--muted); min-height: 1.5em; }
+.omc-install-note { margin-top: var(--s-5); color: var(--muted); }
+.omc-install-note code { font: 400 13px/1.5 var(--font-mono); color: var(--ink); }
+/* ---- the tools row and its marquee ---- */
+#tools .rows { margin-top: var(--s-6); }
+#tools .rows > li { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
+#tools .rows__name small { display: inline; margin-left: 8px; font-weight: 400; color: var(--muted); font-size: var(--t-small); }
+#tools .rows__value { color: var(--muted); font-family: var(--font-mono); font-size: 13px; }
+.omc-marquee { margin-top: var(--s-7); padding-top: var(--s-2); overflow: clip; }
+.omc-marquee .mo-mq__track { font-size: var(--t-lead); }
+.omc-marquee .mo-mq__pause { color: var(--ink); }
+.omc-verify { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-6); margin-top: var(--s-5); padding: 0;
+  border: 0; background: none; }
+.omc-verify .t-label { color: var(--muted); }
+.omc-verify code { font: 400 13px/1.5 var(--font-mono); color: var(--ink); }
+/* ---- restore the system's section shell where the backgrounds' centred grid would collapse a
+   .fill (the app frame) or change the section's height; these ids carry their own plan. ---- */
+main > section#features, main > section#desk, main > section#safety { display: block; min-height: 100svh; }
+@media (min-width: 640px) and (max-width: 1279px) {
+  main > section#features, main > section#desk, main > section#safety { display: flex; flex-direction: column; }
+  main > section#features, main > section#desk, main > section#safety { min-height: 100svh; }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  #safety .frame.omc-frame-review { --ratio: 130%; }
+}
+@media (min-width: 1024px) {
+  main > section#safety { --h: 1; min-height: 100svh; }
+}
+@media (max-width: 639px) {
+  main > section#features, main > section#desk { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; }
+  main > section#features, main > section#safety, main > section#desk { min-height: 100lvh; }
+  main > section#faq { --hm: 2; min-height: 200lvh; }
+}
+/* ---- footer columns: at a tablet the brand takes the row and the three columns share it ---- */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .closing__links .grid > .span-6 { grid-column: 1 / -1; }
+  .closing__links .footer__col { grid-column: auto / span 4; }
+}
+/* ---- small page adjustments: phones stack the cards to two screens; the language control keeps the
+   dealt button pair and sits in the sheet at a tablet and a phone ---- */
+.omc-lang { border: 0; background: none; cursor: pointer; font: 500 15px/1 var(--font-text); color: var(--ink); }
+.omc-lang:hover { color: var(--action); }
+.close__word { font-size: clamp(54px, 18.5vw, 266px); line-height: 1; overflow: visible; }
+.omc-cmd.panel { min-height: 0; background-color: var(--p-surface); background-image: none; border: 1px solid var(--line); border-radius: var(--r-lg); }
+#install .omc-cmd.panel { background-color: var(--p-surface); background-image: none; }
+.omc-cmd.panel::before, .omc-cmd.panel::after { display: none; }
+.omc-faq-panel { --p-h: 560px; height: 560px; background: var(--omc-bg); border: 1px solid var(--omc-line-2); border-radius: var(--r-lg); }
+.omc-faq-panel::before { display: none; }
+.omc-faq-panel .omc-mini { padding: 16px; }
+.omc-faq-row { display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; border-bottom: 1px solid var(--omc-line); color: var(--omc-ink); font: 400 12px/18px var(--font-mono); white-space: normal; overflow-wrap: anywhere; }
+.omc-faq-row .omc-prompt { color: var(--omc-muted); }
+#safety .frame.omc-frame-review { align-items: stretch; justify-content: flex-start; }
+.omc-glyph { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.omc-rev__title { display: flex; align-items: center; gap: 8px; }
+.nav__link[aria-current="location"]::after { content: ""; position: absolute; left: var(--s-3); right: var(--s-3); bottom: -2px; height: 2px; border-radius: 2px; background: currentColor; }
+/* a tall desktop keeps the hero's terminal at a working height, centred instead of stretched */
+@media (min-width: 1024px) and (min-height: 980px) {
+  .hero--split > .wrap > .hero-text { max-height: 800px; margin-block: auto; }
+}
+@media (min-width: 1024px) {
+  .hero__text { height: 100%; display: flex; flex-direction: column; }
+  .hero__text > .hero-facts { margin-top: auto; }
+}
+@media (max-width: 639px) {
+  .omc-window { border-radius: var(--r-md); }
+  #features .card > .panel.omc-panel { --p-h: 250px; }
+  .omc-tui__body { grid-template-columns: minmax(0, 1fr); }
+  .omc-side { display: none; }
+  .hero__media .ly-float { display: none; }
+  .omc-detail { grid-template-columns: minmax(0, 1fr); }
+  .omc-status { gap: 10px; }
+  #tools .rows > li { grid-template-columns: minmax(0, 1fr); }
+  #tools .rows__name small { display: none; }
+  #tools .rows__value { display: none; }
+  .omc-detail, .omc-targets, .omc-catalog, .omc-tag, .omc-review-bar, .omc-status { display: none; }
+  .omc-copy { min-height: 44px; }
+  .close__word { font-size: clamp(54px, 18.6vw, 92px); }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  #features { --h: 2; }
+  .app.ui.omc-desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: 40px 196px minmax(0, 1fr); }
+  .omc-desk__list { grid-column: 1; grid-row: 2; border-right: 0; border-bottom: 1px solid var(--omc-line); overflow: hidden; }
+  .omc-desk__open { grid-column: 1; grid-row: 3; }
+  .omc-desk__list .omc-side { padding: 8px 10px; }
+  .omc-desk__list .omc-clis { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; }
+  .omc-desk__list .omc-cli:nth-child(n + 5) { display: none; }
+  .omc-desk__list .omc-side__sources, .omc-desk__list .omc-side__keys, .omc-desk__list .omc-side__head { display: none; }
+}
+@media (max-width: 639px) {
+  .app.ui.omc-desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: 40px minmax(0, 1fr); }
+  .omc-desk__list { display: none; }
+  .omc-desk__open { grid-column: 1; grid-row: 2; }
+  .omc-rev { padding-inline: 12px; }
+  .omc-change { grid-template-columns: 14px 64px minmax(0, 1fr); }
+  .omc-change__meta { display: none; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  #features .card > .panel.omc-panel { --p-h: 260px; }
+}
+</style>
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/marquee-row/moment.js">
+</head>
+<body class="bg-paper bg-topglow">
+<!-- type: software
+     deal: hero split, nav nav-centre, close close-word, footer footer-columns, rhythm dark-band (tools),
+           buttons arrow, mark ring, grounds bg-field on steps and bg-mist on the app frame
+     moments: marquee-row in tools, one loop with its pause button
+     The page is a stack of screens: the hero alone on the first, every other section and the footer exactly
+     one or two. Plan line 2's palette is blue-black-cornflower: the near-black ground and cornflower blue
+     answer a terminal at night, where a coding CLI is actually configured. -->
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top" data-en="Skip to content">跳到内容</a>
+    <a class="nav__logo" href="#top"><span class="mark" data-mark="ring" aria-hidden="true"></span>oh-my-cli</a>
+    <nav class="nav__links" aria-label="主导航" data-en-aria="Main navigation">
+      <div class="nav__item"><a class="nav__link" href="#features" data-en="Features">功能</a></div>
+      <div class="nav__item"><a class="nav__link" href="#tools" data-en="Tools">支持</a></div>
+      <div class="nav__item"><a class="nav__link" href="#install" data-en="Install">安装</a></div>
+      <div class="nav__item"><a class="nav__link" href="#faq" data-en="FAQ">常见问题</a></div>
+    </nav>
+    <div class="nav__actions">
+      <button class="nav__link omc-lang" type="button" data-lang-toggle aria-label="Switch to English">EN</button>
+      <a class="btn btn--primary" href="https://github.com/wosledon/oh-my-cli" target="_blank" rel="noopener"><span data-en="Star on GitHub">在 GitHub 上 Star</span><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="菜单" data-en-aria="Menu"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </div>
+</header>
+
+<main id="top">
+  <!-- HERO: the words on span-5, the product's own TUI on span-6 start-7. -->
+  <section class="hero hero--split" data-enter aria-labelledby="hero-h">
+    <div class="wrap">
+      <div class="hero-text hero__grid grid">
+        <div class="hero__text span-5">
+          <p class="hero__kicker" data-en="v0.1.0 · MIT license · native binary, no Node.js">v0.1.0 · MIT 许可 · 原生二进制，无需 Node.js</p>
+          <h1 id="hero-h" data-en="Model config for local coding CLIs">本地 Coding CLI 的模型配置工具</h1>
+          <p class="hero__lead" data-en="oh-my-cli writes models from models.dev or your own endpoint into the native config of Copilot, Qwen, Codex and four more. It finds each install, shows the changes, then writes.">oh-my-cli 把 models.dev 或你自己的端点写进 Copilot、Qwen、Codex 等七个 CLI 的原生配置。自动检测安装位置，先预览，再写入。</p>
+          <div class="btn-row">
+            <a class="btn btn--primary" href="https://github.com/wosledon/oh-my-cli" target="_blank" rel="noopener"><span data-en="Star on GitHub">在 GitHub 上 Star</span><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+            <a class="btn btn--secondary" href="#install" data-en="See install commands">查看安装命令</a>
+          </div>
+          <dl class="hero-facts">
+            <div><dt data-en="local CLIs">本地 CLI</dt><dd data-m-count>7</dd></div>
+            <div><dt data-en="release targets">发行平台</dt><dd>6</dd></div>
+            <div><dt data-en="extra runtimes">额外运行时</dt><dd>0</dd></div>
+          </dl>
+        </div>
+        <div class="hero__media span-6 start-7">
+          <div class="ui omc-window" role="img" aria-label="oh-my-cli 的终端界面：左侧列出已检测的七个 CLI，右侧在 models.dev 中选择 DeepSeek 的模型" data-en-aria="The oh-my-cli terminal: seven detected CLIs on the left, DeepSeek models from models.dev on the right">
+            <div class="omc-tui" aria-hidden="true">
+              <div class="omc-chrome">
+                <span class="omc-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="omc-chrome__title">omc · oh-my-cli</span>
+                <span class="omc-chrome__meta">TUI · 80 × 24</span>
+              </div>
+              <div class="omc-tui__body">
+                <aside class="omc-side">
+                  <div class="omc-side__head"><span>已检测 7 个 CLI</span><span>↕</span></div>
+                  <ul class="omc-clis">
+                    <li class="omc-cli is-active"><span class="omc-cli__dot"></span><span class="omc-cli__name">GitHub Copilot CLI</span><span class="omc-cli__meta">copilot</span><span class="omc-cli__path">~/.copilot/providers.json</span></li>
+                    <li class="omc-cli"><span class="omc-cli__dot"></span><span class="omc-cli__name">Qwen Code</span><span class="omc-cli__meta">qwen</span><span class="omc-cli__path">~/.qwen/settings.json</span></li>
+                    <li class="omc-cli"><span class="omc-cli__dot"></span><span class="omc-cli__name">OpenAI Codex</span><span class="omc-cli__meta">codex</span><span class="omc-cli__path">~/.codex/config.toml</span></li>
+                    <li class="omc-cli"><span class="omc-cli__dot"></span><span class="omc-cli__name">Kimi Code</span><span class="omc-cli__meta">kimi</span><span class="omc-cli__path">~/.kimi-code/config.toml</span></li>
+                    <li class="omc-cli"><span class="omc-cli__dot"></span><span class="omc-cli__name">Pi Coding Agent</span><span class="omc-cli__meta">pi</span><span class="omc-cli__path">~/.pi/agent/models.json</span></li>
+                    <li class="omc-cli"><span class="omc-cli__dot"></span><span class="omc-cli__name">Step Code</span><span class="omc-cli__meta">step</span><span class="omc-cli__path">~/.stepcode/models.json</span></li>
+                    <li class="omc-cli"><span class="omc-cli__dot"></span><span class="omc-cli__name">Claude Code</span><span class="omc-cli__meta">claude</span><span class="omc-cli__path">~/.claude/settings.json</span></li>
+                  </ul>
+                  <div class="omc-side__sources">
+                    <span class="omc-side__label">来源</span>
+                    <span class="omc-source is-on">models.dev <b>on</b></span>
+                    <span class="omc-source">manual</span>
+                  </div>
+                  <div class="omc-side__keys"><span>↑↓ 切换</span><span>esc 返回</span></div>
+                </aside>
+                <div class="omc-main">
+                  <div class="omc-main__head"><span class="omc-crumb">copilot <span aria-hidden="true">/</span> <b>add models</b></span><span class="omc-chip">models.dev</span></div>
+                  <div class="omc-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3 3"/></svg><span class="omc-search__q">deepseek</span><span class="omc-caret" aria-hidden="true"></span><span class="omc-search__hint">/ 搜索</span></div>
+                  <div class="omc-providers"><span class="omc-provider is-on">DeepSeek</span><span class="omc-provider">OpenRouter</span><span class="omc-provider">Together AI</span><span class="omc-provider">Groq</span></div>
+                  <div class="omc-models">
+                    <div class="omc-model is-on"><span class="omc-check" aria-hidden="true">✓</span><span class="omc-model__name">deepseek-v4-flash</span><span class="omc-tag">tools</span></div>
+                    <div class="omc-model is-on"><span class="omc-check" aria-hidden="true">✓</span><span class="omc-model__name">deepseek-chat</span><span class="omc-tag">tools</span></div>
+                    <div class="omc-model"><span class="omc-check" aria-hidden="true">✓</span><span class="omc-model__name">deepseek-reasoner</span><span class="omc-tag">reasoning</span></div>
+                    <div class="omc-model"><span class="omc-check" aria-hidden="true">✓</span><span class="omc-model__name">deepseek-coder</span><span class="omc-tag">code</span></div>
+                    <div class="omc-model"><span class="omc-check" aria-hidden="true">✓</span><span class="omc-model__name">deepseek-v3.2</span><span class="omc-tag">tools</span></div>
+                    <div class="omc-model"><span class="omc-check" aria-hidden="true">✓</span><span class="omc-model__name">deepseek-v3.1</span><span class="omc-tag">tools</span></div>
+                  </div>
+                  <div class="omc-targets">
+                    <span class="omc-targets__head">写入目标</span>
+                    <span class="omc-target"><span>~/.copilot/providers.json</span><span>+2</span></span>
+                    <span class="omc-target"><span>~/.copilot/settings.json</span><span>~1</span></span>
+                  </div>
+                  <div class="omc-catalog">
+                    <div class="omc-catalog__head">更多 provider</div>
+                    <div class="omc-cat-row"><span class="omc-cat__name">qwen3-coder</span><span class="omc-cat__meta">openrouter</span><span class="omc-cat__tag">tools</span></div>
+                    <div class="omc-cat-row"><span class="omc-cat__name">llama-3.3-70b</span><span class="omc-cat__meta">together</span><span class="omc-cat__tag">tools</span></div>
+                    <div class="omc-cat-row"><span class="omc-cat__name">llama-3.1-8b</span><span class="omc-cat__meta">groq</span><span class="omc-cat__tag">fast</span></div>
+                    <div class="omc-cat-row"><span class="omc-cat__name">claude-sonnet-4.5</span><span class="omc-cat__meta">openrouter</span><span class="omc-cat__tag">tools</span></div>
+                    <div class="omc-cat-row"><span class="omc-cat__name">deepseek-v3.2</span><span class="omc-cat__meta">together</span><span class="omc-cat__tag">tools</span></div>
+                    <div class="omc-cat-row"><span class="omc-cat__name">qwen3-32b</span><span class="omc-cat__meta">groq</span><span class="omc-cat__tag">fast</span></div>
+                    <div class="omc-cat-row"><span class="omc-cat__name">gemini-2.5-pro</span><span class="omc-cat__meta">openrouter</span><span class="omc-cat__tag">tools</span></div>
+                    <div class="omc-cat-row"><span class="omc-cat__name">glm-4.6</span><span class="omc-cat__meta">together</span><span class="omc-cat__tag">tools</span></div>
+                  </div>
+                  <div class="omc-detail">
+                    <div><span class="omc-label">provider</span><b>deepseek</b></div>
+                    <div><span class="omc-label">protocol</span><b>openai</b></div>
+                    <div><span class="omc-label">auth</span><b>$DEEPSEEK_API_KEY</b></div>
+                    <div><span class="omc-label">source</span><b>models.dev</b></div>
+                  </div>
+                  <div class="omc-review-bar"><span><b>2</b> 已选 · <b>1</b> 个 provider</span><span class="omc-apply">Review ↵</span></div>
+                  <div class="omc-status"><span>space 选择</span><span>enter 确认</span><span>ctrl+s 预览</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEPS: the three steps, each with its own small screen. -->
+  <section class="section bg-field bg-bleed" id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <div class="section-head section-head--split">
+        <div><h2 id="features-h"><span data-en="Detect, choose, then write the model config.">检测、选择，然后写入模型配置。</span> <span class="muted" data-en="Every step shows its result in the TUI.">每一步都能在 TUI 里看到结果。</span></h2></div>
+        <a class="link" href="#install" data-en="Install oh-my-cli">安装 oh-my-cli</a>
+      </div>
+      <div class="grid">
+        <article class="card card--row span-4">
+          <h3 data-en="Detect local CLIs">检测本机 CLI</h3>
+          <p data-en="Checks which commands are installed and finds each tool's native config path.">读取命令是否存在，并定位每个工具的原生配置路径。</p>
+          <div class="panel omc-panel" role="img" aria-label="omc doctor 检测到七个 CLI 及其配置目录" data-en-aria="omc doctor finding seven CLIs and their config folders">
+              <div class="omc-mini" aria-hidden="true">
+              <div class="omc-mini__head"><span>omc doctor</span><span class="omc-mini__ok">7 / 7</span></div>
+              <div class="omc-mini__list">
+                <div class="omc-mini__row is-on"><span class="omc-mini__dot"></span><span>copilot</span><span class="omc-mini__path">~/.copilot</span></div>
+                <div class="omc-mini__row is-on"><span class="omc-mini__dot"></span><span>qwen</span><span class="omc-mini__path">~/.qwen</span></div>
+                <div class="omc-mini__row is-on"><span class="omc-mini__dot"></span><span>codex</span><span class="omc-mini__path">~/.codex</span></div>
+                <div class="omc-mini__row is-on"><span class="omc-mini__dot"></span><span>kimi</span><span class="omc-mini__path">~/.kimi-code</span></div>
+                <div class="omc-mini__row is-on"><span class="omc-mini__dot"></span><span>pi</span><span class="omc-mini__path">~/.pi/agent</span></div>
+                <div class="omc-mini__row is-on"><span class="omc-mini__dot"></span><span>step</span><span class="omc-mini__path">~/.stepcode</span></div>
+                <div class="omc-mini__row is-on"><span class="omc-mini__dot"></span><span>claude</span><span class="omc-mini__path">~/.claude</span></div>
+              </div>
+              <div class="omc-mini__foot">config path ready</div>
+            </div>
+          </div>
+        </article>
+        <article class="card card--row span-4">
+          <h3 data-en="Pick models from models.dev">从 models.dev 选择模型</h3>
+          <p data-en="Search a provider and select several models, or enter an OpenAI-compatible endpoint by hand.">搜索供应商并多选模型，也可以手填 OpenAI-compatible 端点。</p>
+          <div class="panel omc-panel" role="img" aria-label="models.dev 的 DeepSeek 搜索结果和模型多选" data-en-aria="DeepSeek results and model selection in models.dev">
+            <div class="omc-mini" aria-hidden="true">
+              <div class="omc-mini__head"><span>models.dev / deepseek</span><span>space</span></div>
+              <div class="omc-mini__search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3 3"/></svg><span>deepseek</span><span class="omc-caret" aria-hidden="true"></span></div>
+              <div class="omc-mini__providers"><span class="omc-mini__provider is-on">DeepSeek</span><span class="omc-mini__provider">OpenRouter</span><span class="omc-mini__provider">Groq</span></div>
+              <div class="omc-mini__models">
+                <div class="omc-mini__model is-on"><span class="omc-mini__box" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="m2 5.2 1.9 1.9 4.1-4.4"/></svg></span><span>deepseek-v4-flash</span><span class="omc-mini__tag">tools</span></div>
+                <div class="omc-mini__model is-on"><span class="omc-mini__box" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="m2 5.2 1.9 1.9 4.1-4.4"/></svg></span><span>deepseek-chat</span><span class="omc-mini__tag">tools</span></div>
+                <div class="omc-mini__model"><span class="omc-mini__box" aria-hidden="true">✓</span><span>deepseek-reasoner</span><span class="omc-mini__tag">reasoning</span></div>
+              </div>
+              <div class="omc-mini__foot">2 selected · enter confirm</div>
+            </div>
+          </div>
+        </article>
+        <article class="card card--row span-4">
+          <h3 data-en="Preview, then write">预览后写入</h3>
+          <p data-en="Confirm the provider, models and credential source in review, then apply every change in one write.">在 review 里确认 provider、模型和凭据来源，再用一次 Apply 批量写入。</p>
+          <div class="panel omc-panel" role="img" aria-label="review 中的两个文件改动和 Apply 操作" data-en-aria="Two file changes and the Apply action in review">
+            <div class="omc-mini" aria-hidden="true">
+              <div class="omc-mini__head"><span>review</span><span class="omc-mini__ok">dry run</span></div>
+              <div class="omc-file"><span class="omc-file__path">~/.copilot/providers.json</span><span class="omc-file__tag">+2</span></div>
+              <div class="omc-change"><span class="omc-add">+</span><span class="omc-change__key">provider</span><span class="omc-change__val">deepseek</span></div>
+              <div class="omc-change"><span class="omc-add">+</span><span class="omc-change__key">model</span><span class="omc-change__val">deepseek-v4-flash</span></div>
+              <div class="omc-diff">
+                <div class="omc-diff__head"><span>diff</span><span>2 files</span></div>
+                <div class="omc-diff__line"><span>+</span><code>"apiKeyCommand": "printenv $KEY"</code></div>
+                <div class="omc-diff__line"><span>+</span><code>"type": "openai"</code></div>
+              </div>
+              <div class="omc-rev__foot"><span><span class="omc-kbd">e</span>edit</span><span class="omc-apply">Apply ↵</span></div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- APP FRAME: the review screen big, on the page's one clean light band. -->
+  <section class="section bg-mist" id="desk" aria-labelledby="desk-h">
+    <div class="wrap">
+      <div class="section-head section-head--split">
+        <div>
+          <h2 id="desk-h"><span data-en="Seven CLIs, one workspace.">七个 CLI，一个工作区。</span> <span class="muted" data-en="The left pane lists what is installed; the right pane does the work.">左侧是检测结果，右侧是模型面板。</span></h2>
+          <p data-en="Provider search, model selection, credentials and review all live in one terminal window. Use the mouse or the keyboard.">供应商搜索、模型多选、凭据设置和 review 都在同一个终端窗口里。鼠标和键盘都能操作。</p>
+        </div>
+        <a class="link" href="https://github.com/wosledon/oh-my-cli#readme" target="_blank" rel="noopener" data-en="Read the command reference">查看完整命令</a>
+      </div>
+      <div class="app ui omc-desk fill" role="img" aria-label="oh-my-cli 的 review 界面：左侧是七个 CLI，右侧列出两个配置文件的改动和 Apply 按钮" data-en-aria="The oh-my-cli review screen: seven CLIs on the left, two config file changes and Apply on the right">
+        <div class="omc-chrome" aria-hidden="true">
+          <span class="omc-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <svg class="omc-glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5 6 8l-3 3.5"/><path d="M8.5 12h4.5"/></svg>
+          <span class="omc-chrome__title">omc · review</span>
+          <span class="omc-chrome__meta">2 files · dry run first</span>
+        </div>
+        <div class="omc-desk__list" aria-hidden="true">
+          <aside class="omc-side">
+            <div class="omc-side__head"><svg class="omc-glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6"/></svg><span>已检测 7 个 CLI</span><span>↕</span></div>
+            <ul class="omc-clis">
+              <li class="omc-cli is-active"><span class="omc-cli__dot"></span><span class="omc-cli__name">GitHub Copilot CLI</span><span class="omc-cli__meta">copilot</span><span class="omc-cli__path">~/.copilot/providers.json</span></li>
+              <li class="omc-cli"><span class="omc-cli__dot"></span><span class="omc-cli__name">Qwen Code</span><span class="omc-cli__meta">qwen</span><span class="omc-cli__path">~/.qwen/settings.json</span></li>
+              <li class="omc-cli"><span class="omc-cli__dot"></span><span class="omc-cli__name">OpenAI Codex</span><span class="omc-cli__meta">codex</span><span class="omc-cli__path">~/.codex/config.toml</span></li>
+              <li class="omc-cli"><span class="omc-cli__dot"></span><span class="omc-cli__name">Kimi Code</span><span class="omc-cli__meta">kimi</span><span class="omc-cli__path">~/.kimi-code/config.toml</span></li>
+              <li class="omc-cli"><span class="omc-cli__dot"></span><span class="omc-cli__name">Pi Coding Agent</span><span class="omc-cli__meta">pi</span><span class="omc-cli__path">~/.pi/agent/models.json</span></li>
+              <li class="omc-cli"><span class="omc-cli__dot"></span><span class="omc-cli__name">Step Code</span><span class="omc-cli__meta">step</span><span class="omc-cli__path">~/.stepcode/models.json</span></li>
+              <li class="omc-cli"><span class="omc-cli__dot"></span><span class="omc-cli__name">Claude Code</span><span class="omc-cli__meta">claude</span><span class="omc-cli__path">~/.claude/settings.json</span></li>
+            </ul>
+            <div class="omc-side__sources">
+              <span class="omc-side__label">来源</span>
+              <span class="omc-source is-on">models.dev <b>on</b></span>
+              <span class="omc-source">manual</span>
+            </div>
+            <div class="omc-side__keys"><span>↑↓ 切换</span><span>esc 返回</span></div>
+          </aside>
+        </div>
+        <div class="omc-desk__open" aria-hidden="true">
+          <div class="omc-rev">
+            <div class="omc-rev__head"><span class="omc-crumb">copilot <span aria-hidden="true">/</span> <b>review</b></span><span class="omc-chip">2 files</span></div>
+            <div class="omc-rev__title"><svg class="omc-glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/><path d="m6 9 1.4 1.4L9.5 8"/></svg>Review changes</div>
+            <div class="omc-rev__sub">Nothing is written until Apply.</div>
+            <div class="omc-file"><span class="omc-file__path">~/.copilot/providers.json</span><span class="omc-file__tag">+2</span></div>
+            <div class="omc-change"><span class="omc-add">+</span><span class="omc-change__key">provider</span><span class="omc-change__val">deepseek</span><span class="omc-change__meta">openai · api.deepseek.com</span></div>
+            <div class="omc-change"><span class="omc-add">+</span><span class="omc-change__key">model</span><span class="omc-change__val">deepseek-v4-flash</span><span class="omc-change__meta">tools</span></div>
+            <div class="omc-file"><span class="omc-file__path">~/.copilot/settings.json</span><span class="omc-file__tag">~1</span></div>
+            <div class="omc-change"><span class="omc-mod">~</span><span class="omc-change__key">model</span><span class="omc-change__val">deepseek/deepseek-v4-flash</span><span class="omc-change__meta">default</span></div>
+            <div class="omc-note"><span class="omc-note__dot"></span>Existing providers and credentials keep their names.</div>
+            <div class="omc-diff">
+              <div class="omc-diff__head"><svg class="omc-glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg><span>providers.json</span><span>+ 2 lines</span></div>
+              <div class="omc-diff__line"><span>+</span><code>"type": "openai",</code></div>
+              <div class="omc-diff__line"><span>+</span><code>"apiKeyCommand": "printenv DEEPSEEK_API_KEY",</code></div>
+              <div class="omc-diff__line"><span>+</span><code>"baseUrl": "https://api.deepseek.com"</code></div>
+              <div class="omc-diff__line"><span>+</span><code>"models": [{ "id": "deepseek-v4-flash" }]</code></div>
+            </div>
+            <div class="omc-rev__foot"><span><span class="omc-kbd">e</span>edit</span><span><span class="omc-kbd">esc</span>back</span><span class="omc-apply">Apply ↵</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SAFETY: the dry-run terminal, the one split that is not the app frame. -->
+  <section class="section" id="safety" aria-labelledby="safety-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <div class="span-5 split-col">
+          <div class="section-head">
+            <h2 id="safety-h"><span data-en="Preview every change first.">写入前，先预览。</span> <span class="muted" data-en="Existing config stays; keys stay out of the file.">已有配置不动，密钥不落盘。</span></h2>
+          </div>
+          <p class="t-lead" data-en="Both add and remove support a dry run. Review lists the target file, provider, model and credential source before anything is written. Copilot reads the key through apiKeyCommand; Qwen stores an environment reference.">add 和 remove 都支持 dry run。review 会列出目标文件、provider、模型和凭据来源，确认后才写入。Copilot 通过 apiKeyCommand 读取密钥，Qwen 写入环境变量引用。</p>
+          <ul class="rows">
+            <li><span class="rows__name" data-en="Preview every file">预览每个文件</span><span class="rows__value">--dry-run</span></li>
+            <li><span class="rows__name" data-en="Keep existing credentials">保留已有凭据</span><span class="rows__value">no rename</span></li>
+            <li><span class="rows__name" data-en="Leave unrelated fields alone">不碰无关字段</span><span class="rows__value">merge</span></li>
+          </ul>
+          <p><a class="link" href="#faq" data-en="Read the write rules">查看写入规则</a></p>
+        </div>
+        <div class="span-6 start-7">
+          <div class="frame frame--split omc-frame-review" role="img" aria-label="omc add 的 dry-run 输出：列出 providers.json 与 settings.json 的改动，最后提示没有写入文件" data-en-aria="The dry-run output of omc add: changes to providers.json and settings.json, ending with no files written">
+            <div class="omc-mini omc-mini--terminal" aria-hidden="true">
+              <div class="omc-mini__head"><span>zsh · ~/projects</span><span>dry run</span></div>
+              <div class="omc-termline"><span class="omc-prompt">$</span> omc add --target copilot --source models.dev \</div>
+              <div class="omc-termline"><span class="omc-prompt"> </span>   --provider deepseek --model deepseek-v4-flash \</div>
+              <div class="omc-termline"><span class="omc-prompt"> </span>   --api-key-env DEEPSEEK_API_KEY --dry-run</div>
+              <div class="omc-termline is-gap" aria-hidden="true"></div>
+              <div class="omc-termline"><span class="omc-termfile">~/.copilot/providers.json</span></div>
+              <div class="omc-termline"><span class="omc-add">+</span> provider  <span class="omc-termval">deepseek · openai</span></div>
+              <div class="omc-termline"><span class="omc-add">+</span> model     <span class="omc-termval">deepseek-v4-flash</span></div>
+              <div class="omc-termline"><span class="omc-termfile">~/.copilot/settings.json</span></div>
+              <div class="omc-termline"><span class="omc-mod">~</span> model     <span class="omc-termval">deepseek/deepseek-v4-flash</span></div>
+              <div class="omc-termline is-gap" aria-hidden="true"></div>
+              <div class="omc-termline"><span class="omc-termok">No files written (dry run).</span></div>
+              <div class="omc-mini__foot">Apply without --dry-run to write.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TOOLS: the seven native config files, on the page's one ground-inverse band, with the dealt marquee. -->
+  <section class="section ground-inverse" id="tools" aria-labelledby="tools-h">
+    <div class="wrap">
+      <div class="section-head section-head--split">
+        <div>
+          <h2 id="tools-h"><span data-en="Each CLI keeps its own config file.">每个 CLI 都写自己的配置。</span> <span class="muted" data-en="Seven paths, found by the TUI at launch.">七条路径，TUI 启动时自动检测。</span></h2>
+        </div>
+        <a class="link" href="https://github.com/wosledon/oh-my-cli#readme" target="_blank" rel="noopener" data-en="See every target">查看全部目标</a>
+      </div>
+      <ul class="rows">
+        <li><span class="rows__name">GitHub Copilot CLI<small data-en="copilot command">copilot 命令</small></span><span class="rows__value">~/.copilot/providers.json</span></li>
+        <li><span class="rows__name">Qwen Code<small data-en="qwen command">qwen 命令</small></span><span class="rows__value">~/.qwen/settings.json</span></li>
+        <li><span class="rows__name">OpenAI Codex<small data-en="codex command">codex 命令</small></span><span class="rows__value">~/.codex/config.toml</span></li>
+        <li><span class="rows__name">Kimi Code<small data-en="kimi command">kimi 命令</small></span><span class="rows__value">~/.kimi-code/config.toml</span></li>
+        <li><span class="rows__name">Pi Coding Agent<small data-en="pi command">pi 命令</small></span><span class="rows__value">~/.pi/agent/models.json</span></li>
+        <li><span class="rows__name">Step Code<small data-en="step command">step 命令</small></span><span class="rows__value">~/.stepcode/models.json</span></li>
+        <li><span class="rows__name">Claude Code<small data-en="claude command">claude 命令</small></span><span class="rows__value">~/.claude/settings.json</span></li>
+      </ul>
+      <div class="omc-marquee" data-moment="marquee-row" data-moment-opts='{"speed": 30}' data-edge-free>
+        <ul class="mo-mq__track" data-edge-free>
+          <li>GitHub Copilot CLI</li><li>Qwen Code</li><li>OpenAI Codex</li><li>Kimi Code</li><li>Pi Coding Agent</li><li>Step Code</li><li>Claude Code</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- INSTALL: the two installers. -->
+  <section class="section" id="install" aria-labelledby="install-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="install-h"><span data-en="Install oh-my-cli.">安装 oh-my-cli。</span> <span class="muted" data-en="One command, a SHA256 check, then the binary.">一条命令，校验 SHA256 后安装。</span></h2>
+        <p data-en="The installer puts the binary in your user folder and updates PATH. The release checksum is verified with SHA256.">安装器会把二进制放进用户目录并更新 PATH，写入前校验 Release 的 SHA256。</p>
+      </div>
+      <div class="grid">
+        <div class="omc-cmd panel ui span-6">
+          <div class="omc-cmd__head"><svg class="omc-glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5 6 8l-3 3.5"/><path d="M8.5 12h4.5"/></svg><span class="omc-cmd__title">Windows PowerShell</span><button class="omc-copy" type="button" data-copy="irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex" data-en="Copy command" data-en-aria="Copy the Windows install command">复制命令</button></div>
+          <pre><code>irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex</code></pre>
+          <p class="omc-copied" role="status" aria-live="polite"></p>
+        </div>
+        <div class="omc-cmd panel ui span-6">
+          <div class="omc-cmd__head"><svg class="omc-glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5 6 8l-3 3.5"/><path d="M8.5 12h4.5"/></svg><span class="omc-cmd__title">Linux / macOS</span><button class="omc-copy" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh" data-en="Copy command" data-en-aria="Copy the Linux and macOS install command">复制命令</button></div>
+          <pre><code>curl -fsSL \
+  https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh</code></pre>
+          <p class="omc-copied" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="frame omc-install-terminal" role="img" aria-label="终端演示：安装命令和验证命令" data-en-aria="A terminal showing the install and verification commands">
+        <div class="omc-mini" aria-hidden="true">
+          <div class="omc-mini__head"><span>terminal · install</span><span>copy from above</span></div>
+          <div class="omc-termline"><span class="omc-prompt">$</span> irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex</div>
+          <div class="omc-termline"><span class="omc-prompt">$</span> curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh</div>
+          <div class="omc-termline"><span class="omc-prompt">$</span> omc --help</div>
+          <div class="omc-termline"><span class="omc-prompt">$</span> omc doctor --json</div>
+        </div>
+      </div>
+      <p class="omc-install-note" data-en="Pin a version by appending it to the script, for example 0.1.0. A source install needs Node.js 22+: clone the repository, then run npm install --global .">在脚本后追加版本号即可固定版本，例如 <code>0.1.0</code>。从源码安装需要 Node.js 22+：克隆仓库后运行 <code>npm install --global .</code>。</p>
+    </div>
+  </section>
+
+  <!-- FAQ: every answer open, beside the command reference. -->
+  <section class="section" id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <div class="span-6">
+          <div class="section-head">
+            <h2 id="faq-h"><span data-en="Questions before you install.">安装前常问的问题。</span></h2>
+          </div>
+          <div class="faq">
+            <div class="faq__item">
+              <h3 data-en="Which CLIs does oh-my-cli support?">oh-my-cli 支持哪些 CLI？</h3>
+              <p data-en="GitHub Copilot CLI, Qwen Code, OpenAI Codex, Kimi Code, Pi Coding Agent, Step Code and Claude Code. The TUI shows the ones installed on this machine.">GitHub Copilot CLI、Qwen Code、OpenAI Codex、Kimi Code、Pi Coding Agent、Step Code 和 Claude Code。TUI 只显示本机已安装的命令。</p>
+            </div>
+            <div class="faq__item">
+              <h3 data-en="Does it overwrite my existing config?">它会覆盖我现有的配置吗？</h3>
+              <p data-en="It changes only the provider and model you name. Existing credentials keep their names, unrelated fields stay untouched, and add and remove both support a dry run.">只改你指定的 provider 和模型。已有凭据不会自动改名，无关字段保持原样。add 和 remove 都支持 dry run。</p>
+            </div>
+            <div class="faq__item">
+              <h3 data-en="Are API keys written to the config file?">API 密钥会写进配置文件吗？</h3>
+              <p data-en="The recommended mode reads the key from an environment variable. Copilot stores an apiKeyCommand; Qwen stores an environment reference. The TUI never displays a pasted key.">推荐使用环境变量模式。Copilot 写入 apiKeyCommand，Qwen 写入环境变量引用。TUI 不会显示粘贴的密钥本身。</p>
+            </div>
+            <div class="faq__item">
+              <h3 data-en="Can I add a local model server?">能接入本地模型服务吗？</h3>
+              <p data-en="Yes. Use the manual source with a base URL and protocol, and add no-auth for a local server. Context window, vision and tool support are flags on the same command.">可以。用 manual 来源填写 base URL 和协议，本地服务加 --no-auth。上下文窗口、视觉和工具支持都是同一条命令上的参数。</p>
+            </div>
+          </div>
+        </div>
+        <div class="span-6 start-7">
+          <div class="panel omc-faq-panel" role="img" aria-label="oh-my-cli 的命令参考：doctor、providers、models、add、list、remove" data-en-aria="The oh-my-cli command reference: doctor, providers, models, add, list, remove">
+            <div class="omc-mini" aria-hidden="true">
+              <div class="omc-mini__head"><span>omc --help</span><span>v0.1.0</span></div>
+              <div class="omc-faq-row"><span class="omc-prompt">$</span><span>omc doctor --json</span></div>
+              <div class="omc-faq-row"><span class="omc-prompt">$</span><span>omc providers --search deepseek</span></div>
+              <div class="omc-faq-row"><span class="omc-prompt">$</span><span>omc models deepseek --tool-call-only</span></div>
+              <div class="omc-faq-row"><span class="omc-prompt">$</span><span>omc add --target copilot --source models.dev --provider deepseek --model deepseek-v4-flash</span></div>
+              <div class="omc-faq-row"><span class="omc-prompt">$</span><span>omc list --target copilot --json</span></div>
+              <div class="omc-faq-row"><span class="omc-prompt">$</span><span>omc remove --target copilot --provider deepseek --model deepseek-v4-flash --dry-run</span></div>
+              <div class="omc-mini__foot">Full reference in the README.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- CLOSE: close-word and footer-columns in one screen. -->
+<footer class="footer closing" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--word">
+      <div class="section-head--split">
+        <div>
+          <h2 id="close-h" data-en="Star oh-my-cli.">给 oh-my-cli 一个 Star。</h2>
+          <p class="t-lead" data-en="If it saves you one hand-edited config file.">如果它替你省下一次手改配置的时间。</p>
+          <p class="t-small muted omc-starnote" data-star-note hidden></p>
+        </div>
+        <a class="btn btn--primary" href="https://github.com/wosledon/oh-my-cli" target="_blank" rel="noopener"><span data-en="Star on GitHub">在 GitHub 上 Star</span><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      </div>
+      <p class="close__word" aria-hidden="true">oh-my-cli</p>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-6 stack-4">
+          <a class="nav__logo" href="#top"><span class="mark" data-mark="ring" aria-hidden="true"></span>oh-my-cli</a>
+          <p class="footer__lede" data-en="One TUI for the models behind every local coding CLI.">一个 TUI，管理本地 Coding CLI 背后的模型。</p>
+          <div class="socials">
+            <a href="https://github.com/wosledon/oh-my-cli" target="_blank" rel="noopener" aria-label="GitHub 仓库" data-en-aria="GitHub repository">
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+            </a>
+          </div>
+        </div>
+        <div class="span-2 footer__col"><h3 data-en="Product">产品</h3><ul><li><a href="#features" data-en="How it works">功能</a></li><li><a href="#tools" data-en="Supported CLIs">支持</a></li><li><a href="#install" data-en="Install">安装</a></li></ul></div>
+        <div class="span-2 footer__col"><h3 data-en="Project">项目</h3><ul><li><a href="https://github.com/wosledon/oh-my-cli" target="_blank" rel="noopener">GitHub</a></li><li><a href="https://github.com/wosledon/oh-my-cli/releases" target="_blank" rel="noopener" data-en="Releases">版本发布</a></li><li><a href="https://github.com/wosledon/oh-my-cli/blob/main/LICENSE" target="_blank" rel="noopener" data-en="MIT license">MIT 许可</a></li></ul></div>
+        <div class="span-2 footer__col"><h3 data-en="More">更多</h3><ul><li><a href="#faq" data-en="FAQ">常见问题</a></li><li><a href="https://github.com/wosledon/oh-my-cli/issues" target="_blank" rel="noopener" data-en="Report an issue">问题反馈</a></li><li><a href="#top" data-en="Back to top">回到顶部</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 oh-my-cli &nbsp; MIT &nbsp; <span data-en="Product names and logos are trademarks of their owners.">产品名称与标志是其各自所有者的商标。</span></span>
+        <span class="mono">omc</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<nav class="actionbar" aria-label="快速操作" data-en-aria="Quick actions">
+  <a class="btn btn--primary" href="https://github.com/wosledon/oh-my-cli" target="_blank" rel="noopener"><span data-en="Star on GitHub">在 GitHub 上 Star</span></a>
+</nav>
+
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+<script src="app.js" defer></script>
+</body>
+</html>

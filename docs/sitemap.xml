@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+    xmlns:xhtml="http://www.w3.org/1999/xhtml">
+    <url>
+        <loc>https://wosledon.github.io/oh-my-cli/</loc>
+        <xhtml:link rel="alternate" hreflang="zh-CN" href="https://wosledon.github.io/oh-my-cli/" />
+        <xhtml:link rel="alternate" hreflang="en"
+            href="https://wosledon.github.io/oh-my-cli/?lang=en" />
+        <changefreq>weekly</changefreq>
+        <priority>1.0</priority>
+    </url>
+</urlset>
