@@ -13,17 +13,12 @@ $Arch = switch ($Architecture) {
   default { throw "Unsupported architecture: $Architecture" }
 }
 
-if (-not $Version) {
-  $Release = Invoke-RestMethod -Headers @{ "User-Agent" = "oh-my-cli-installer" } "https://api.github.com/repos/$Repo/releases/latest"
-  $Version = $Release.tag_name.TrimStart("v")
-}
-
 $Asset = "omc-windows-$Arch.zip"
 $DownloadDir = Join-Path ([System.IO.Path]::GetTempPath()) ("oh-my-cli-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $DownloadDir | Out-Null
 
 try {
-  $Base = "https://github.com/$Repo/releases/download/v$Version"
+  $Base = if ($Version) { "https://github.com/$Repo/releases/download/v$Version" } else { "https://github.com/$Repo/releases/latest/download" }
   Invoke-WebRequest -Headers @{ "User-Agent" = "oh-my-cli-installer" } "$Base/$Asset" -OutFile (Join-Path $DownloadDir $Asset)
   Invoke-WebRequest -Headers @{ "User-Agent" = "oh-my-cli-installer" } "$Base/SHA256SUMS" -OutFile (Join-Path $DownloadDir "SHA256SUMS")
 

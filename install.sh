@@ -15,14 +15,14 @@ case "$(uname -m)" in
   *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
 esac
 
-if [ -z "$VERSION" ]; then
-  VERSION=$(curl -fsSL -H "User-Agent: oh-my-cli-installer" "https://api.github.com/repos/$REPO/releases/latest" | grep -m1 '"tag_name"' | sed -E 's/.*"tag_name": *"v?([^"]+)".*/\1/')
-fi
-
 PLATFORM="linux"
 [ "$(uname -s)" = "Darwin" ] && PLATFORM="macos"
 ASSET="omc-$PLATFORM-$ARCH.tar.gz"
-BASE="https://github.com/$REPO/releases/download/v$VERSION"
+if [ -n "$VERSION" ]; then
+  BASE="https://github.com/$REPO/releases/download/v$VERSION"
+else
+  BASE="https://github.com/$REPO/releases/latest/download"
+fi
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
 cd "$TMP_DIR"
