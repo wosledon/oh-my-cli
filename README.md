@@ -306,7 +306,7 @@ npm run build
 npm run dist
 ```
 
-`npm run dist` 会为当前平台生成独立可执行文件到 `dist-bin/`。Release 工作流会交叉构建 Windows x64、Linux x64/arm64、macOS x64/arm64，打包并发布到 GitHub Releases。
+`npm run dist` 会为当前平台生成独立可执行文件到 `dist-bin/`。独立构建使用带完整 ICU 数据的 Node.js SEA 模式，使 Ink TUI 无需安装 Node.js 即可运行。Release 工作流会交叉构建 Windows x64、Linux x64/arm64、macOS x64/arm64，打包并发布到 GitHub Releases。
 
 当前 Qwen Code adapter 只支持安装版本使用的 legacy `providers` 配置。如果检测到新版 `modelProviders` 配置，工具会明确报错而不是覆盖不认识的配置。
 

@@ -306,7 +306,7 @@ npm run build
 npm run dist
 ```
 
-`npm run dist` creates a standalone executable for the current platform in `dist-bin/`. The release workflow cross-builds Windows x64, Linux x64/arm64, and macOS x64/arm64, then publishes archives to GitHub Releases.
+`npm run dist` creates a standalone executable for the current platform in `dist-bin/`. Standalone builds use Node.js SEA mode with full ICU data so the Ink TUI works without an external Node.js installation. The release workflow cross-builds Windows x64, Linux x64/arm64, and macOS x64/arm64, then publishes archives to GitHub Releases.
 
 The Qwen adapter currently supports the legacy `providers` schema used by the preview build. If a newer `modelProviders` schema is detected, oh-my-cli reports an explicit error instead of overwriting unknown configuration.
 

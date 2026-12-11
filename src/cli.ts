@@ -443,7 +443,7 @@ function modelsCommand(): void {
 const program = new Command();
 program
   .name('omc')
-  .version('0.1.0')
+  .version('0.1.1')
   .description('Interactive TUI and CLI for adding models to local coding CLIs')
   .showHelpAfterError();
 
