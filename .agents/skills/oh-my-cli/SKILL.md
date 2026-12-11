@@ -24,7 +24,7 @@ npm install --global .
 
 For interactive setup, run `omc` (or `omc tui`). The TUI is the default command.
 
-Guide the user through target selection, source selection, provider/model search, credential source, endpoint, protocol, capability limits, and the final review. Recommend environment-variable credentials over inline keys.
+Guide the user through target selection, source selection, provider/model search, credential source, endpoint, protocol, capability limits, and the final review. Recommend environment-variable credentials over inline keys. The source page also lists registered providers/models; press `m` to manage and delete them after confirmation.
 
 ## Add from models.dev
 

@@ -273,3 +273,101 @@ test('TUI keeps advanced fields collapsed until navigation reaches the end', asy
     unmount();
   }
 });
+
+test('TUI lists registered models and deletes a selected model', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oh-my-cli-tui-delete-model-'));
+  const config = path.join(directory, 'providers.json');
+  fs.writeFileSync(config, JSON.stringify({
+    providers: [
+      { name: 'alpha', displayName: 'Alpha Provider', type: 'openai', baseUrl: 'https://alpha.test/v1' },
+      { name: 'beta', displayName: 'Beta Provider', type: 'openai', baseUrl: 'https://beta.test/v1' },
+    ],
+    models: [
+      { id: 'old-model', provider: 'alpha' },
+      { id: 'keep-model', provider: 'beta' },
+    ],
+  }), 'utf8');
+  const { lastFrame, stdin, unmount } = render(
+    <TuiApp options={{ copilotConfig: config }} detector={detector} />,
+  );
+  try {
+    await tick();
+    await tick();
+    assert.match(lastFrame() ?? '', /Registered/);
+    assert.match(lastFrame() ?? '', /2 models/);
+    assert.match(lastFrame() ?? '', /Alpha Provider/);
+    assert.match(lastFrame() ?? '', /old-model/);
+    assert.match(lastFrame() ?? '', /keep-model/);
+
+    stdin.write('m');
+    await tick();
+    assert.match(lastFrame() ?? '', /Registered models · Copilot/);
+    stdin.write('\u001B[B');
+    await tick();
+    stdin.write('\r');
+    await tick();
+    assert.match(lastFrame() ?? '', /Confirm delete/);
+    assert.match(lastFrame() ?? '', /alpha\/old-model/);
+
+    stdin.write('y');
+    await tick();
+    await tick();
+    assert.match(lastFrame() ?? '', /Deleted model/);
+    assert.match(lastFrame() ?? '', /alpha\/old-model/);
+    const saved = JSON.parse(fs.readFileSync(config, 'utf8')) as {
+      providers: Array<{ name: string }>;
+      models: Array<{ id: string; provider: string }>;
+    };
+    assert.deepEqual(saved.providers.map((provider) => provider.name), ['beta']);
+    assert.deepEqual(saved.models, [{ id: 'keep-model', provider: 'beta' }]);
+  } finally {
+    unmount();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('TUI can cancel and then confirm provider deletion', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oh-my-cli-tui-delete-provider-'));
+  const config = path.join(directory, 'providers.json');
+  fs.writeFileSync(config, JSON.stringify({
+    providers: [{ name: 'alpha', type: 'openai', baseUrl: 'https://alpha.test/v1' }],
+    models: [
+      { id: 'first-model', provider: 'alpha' },
+      { id: 'second-model', provider: 'alpha' },
+    ],
+  }), 'utf8');
+  const original = fs.readFileSync(config, 'utf8');
+  const { lastFrame, stdin, unmount } = render(
+    <TuiApp options={{ copilotConfig: config }} detector={detector} />,
+  );
+  try {
+    await tick();
+    await tick();
+    stdin.write('m');
+    await tick();
+    stdin.write('\r');
+    await tick();
+    assert.match(lastFrame() ?? '', /Delete provider alpha and 2 models\?/);
+
+    stdin.write('\u001B');
+    await tick();
+    assert.match(lastFrame() ?? '', /Registered models · Copilot/);
+    assert.equal(fs.readFileSync(config, 'utf8'), original);
+
+    stdin.write('\r');
+    await tick();
+    stdin.write('y');
+    await tick();
+    await tick();
+    assert.match(lastFrame() ?? '', /Deleted provider alpha and 2/);
+    const saved = JSON.parse(fs.readFileSync(config, 'utf8')) as {
+      providers: unknown[];
+      models: unknown[];
+    };
+    assert.deepEqual(saved.providers, []);
+    assert.deepEqual(saved.models, []);
+  } finally {
+    unmount();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

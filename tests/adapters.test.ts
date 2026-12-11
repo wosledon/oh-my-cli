@@ -100,6 +100,22 @@ test('Copilot refuses to remove a provider that still has models', () => {
   );
 });
 
+test('Copilot removing one model preserves models from other providers', () => {
+  const file = path.join(tempDir(), 'providers.json');
+  applyChangePlan(addCopilotModel(baseInput('copilot'), file), false);
+  applyChangePlan(addCopilotModel(baseInput('copilot', {
+    provider: 'openai',
+    model: 'gpt-4.1',
+    baseUrl: 'https://api.openai.com/v1',
+  }), file), false);
+  applyChangePlan(removeCopilotModel('openrouter', 'anthropic/claude-sonnet-4', false, file), false);
+
+  const models = listCopilotModels(file);
+  assert.deepEqual(models.map((model) => model.selector), ['openai/gpt-4.1']);
+  const saved = readJsonFile(file);
+  assert.equal((saved.providers as Array<{ name: string }>).length, 2);
+});
+
 test('Copilot set-default preserves JSONC comments', () => {
   const directory = tempDir();
   const providersFile = path.join(directory, 'providers.json');

@@ -13,7 +13,19 @@ import { targetMetadata } from './targets.js';
 import type { AddModelInput, ConfiguredModel, ModelsDevProvider, Protocol, TargetId } from './types.js';
 import { credentialLabel, defaultApiKeyEnvName, parseBoolean, parsePositiveInt, slugify, validateEnvName, validateHttpUrl } from './util.js';
 
-type Step = 'welcome' | 'source' | 'provider' | 'model' | 'config' | 'review' | 'done' | 'error';
+type Step = 'welcome' | 'source' | 'manage' | 'delete-confirm' | 'provider' | 'model' | 'config' | 'review' | 'done' | 'error';
+
+interface RegisteredDeleteTarget {
+  kind: 'provider' | 'model';
+  provider: string;
+  model?: string;
+}
+
+interface RegisteredManageEntry extends RegisteredDeleteTarget {
+  id: string;
+  label: string;
+  hint: string;
+}
 
 interface MouseAreaMetrics {
   x: number;
@@ -170,12 +182,101 @@ function compactPath(filePath: string): string {
   return filePath.startsWith(home) ? `~${filePath.slice(home.length)}` : filePath;
 }
 
+function optionsForDetectedTarget(options: TargetOptions, entry?: TargetStatus): TargetOptions {
+  if (!entry) return options;
+  switch (entry.target) {
+    case 'copilot': return options.copilotConfig ? options : { ...options, copilotConfig: entry.configPath };
+    case 'qwen': return options.qwenSettings ? options : { ...options, qwenSettings: entry.configPath };
+    case 'codex': return options.codexConfig ? options : { ...options, codexConfig: entry.configPath };
+    case 'kimi': return options.kimiConfig ? options : { ...options, kimiConfig: entry.configPath };
+    case 'pi': return options.piModels ? options : { ...options, piModels: entry.configPath };
+    case 'step': return options.stepModels ? options : { ...options, stepModels: entry.configPath };
+    case 'claude': return options.claudeSettings ? options : { ...options, claudeSettings: entry.configPath };
+  }
+}
+
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
     <Box flexDirection="row" marginBottom={1}>
       <Box width={12}><Text color={theme.faint}>{label}</Text></Box>
       <Text color={theme.text}>{value}</Text>
     </Box>
+  );
+}
+
+function RegisteredModelsSummary({
+  models,
+  error,
+  onManage,
+  onDelete,
+}: {
+  models: ConfiguredModel[];
+  error?: string;
+  onManage: () => void;
+  onDelete: (target: RegisteredDeleteTarget) => void;
+}) {
+  const groups = useMemo(() => {
+    const grouped = new Map<string, ConfiguredModel[]>();
+    for (const model of models) {
+      const current = grouped.get(model.provider) ?? [];
+      current.push(model);
+      grouped.set(model.provider, current);
+    }
+    return Array.from(grouped, ([provider, entries]) => ({
+      provider,
+      displayName: entries[0]?.providerDisplayName,
+      models: entries,
+    }));
+  }, [models]);
+  const preview = groups.slice(0, 3).map((group) => ({
+    ...group,
+    models: group.models.slice(0, 2),
+  }));
+  const shownModels = preview.reduce((total, group) => total + group.models.length, 0);
+  const hiddenModels = models.length - shownModels;
+
+  return (
+    <Panel
+      title="Registered models"
+      aside={<Text color={theme.faint}>{models.length} model{models.length === 1 ? '' : 's'} · {groups.length} provider{groups.length === 1 ? '' : 's'}</Text>}
+    >
+      {error ? <Text color={theme.red}>{error}</Text> : null}
+      {!error && models.length === 0 ? <Text color={theme.faint}>No models registered for this CLI yet.</Text> : null}
+      {!error && preview.map((group, groupIndex) => (
+        <Box key={group.provider} flexDirection="column" marginBottom={1}>
+          <MouseArea
+            id={`registered-provider-${groupIndex}`}
+            compact
+            onSelect={() => onDelete({ kind: 'provider', provider: group.provider })}
+          >
+            <Text color={theme.accent} bold>▍ {group.displayName ?? group.provider}</Text>
+            <Text color={theme.faint}>   {groups[groupIndex]!.models.length}{group.models.length < groups[groupIndex]!.models.length ? ` (${group.models.length} shown)` : ''} model{groups[groupIndex]!.models.length === 1 ? '' : 's'} · click to delete provider</Text>
+          </MouseArea>
+          {group.models.map((model, modelIndex) => (
+            <MouseArea
+              key={`${group.provider}/${model.model}`}
+              id={`registered-model-${groupIndex}-${modelIndex}`}
+              compact
+              onSelect={() => onDelete({ kind: 'model', provider: group.provider, model: model.model })}
+            >
+              <Text color={theme.muted}>   └─ {model.displayName ?? model.model}</Text>
+              <Text color={theme.faint}>      {model.model} · {model.protocol}</Text>
+            </MouseArea>
+          ))}
+        </Box>
+      ))}
+      {hiddenModels > 0 ? <Text color={theme.faint}>+{hiddenModels} more registered model{hiddenModels === 1 ? '' : 's'}</Text> : null}
+      {models.length > 0 ? (
+        <Box marginTop={1}>
+          <MouseArea id="registered-manage" active onSelect={onManage}>
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+              <Text color={theme.accent} bold>▸ Manage / delete registered models</Text>
+              <Text color={theme.faint}>m</Text>
+            </Box>
+          </MouseArea>
+        </Box>
+      ) : null}
+    </Panel>
   );
 }
 
@@ -455,7 +556,14 @@ export function TuiApp({
   const [step, setStep] = useState<Step>('welcome');
   const [target, setTarget] = useState<TargetId>('copilot');
   const [detectedTargets, setDetectedTargets] = useState<TargetStatus[]>([]);
+  const detectedTargetsRef = useRef<TargetStatus[]>([]);
   const [detecting, setDetecting] = useState(true);
+  const [registeredModels, setRegisteredModels] = useState<ConfiguredModel[]>([]);
+  const [registeredError, setRegisteredError] = useState<string>();
+  const [manageSearch, setManageSearch] = useState('');
+  const [manageCursor, setManageCursor] = useState(0);
+  const [pendingDelete, setPendingDelete] = useState<RegisteredDeleteTarget>();
+  const [manageMessage, setManageMessage] = useState<string>();
   const [source, setSource] = useState<'models.dev' | 'manual'>('models.dev');
   const [catalog, setCatalog] = useState<ModelsDevCatalog | null>(null);
   const [loading, setLoading] = useState(false);
@@ -487,9 +595,33 @@ export function TuiApp({
     }
   }, []);
 
+  const loadRegisteredModels = useCallback((value: TargetId = target) => {
+    const entry = detectedTargetsRef.current.find((item) => item.target === value);
+    const listOptions = optionsForDetectedTarget(options, entry);
+    try {
+      const models = TARGET_ADAPTERS[value].list(listOptions);
+      setRegisteredModels(models);
+      setRegisteredError(undefined);
+      setDetectedTargets((current) => current.map((item) => item.target === value
+        ? { ...item, modelCount: models.length, configValid: true, error: undefined }
+        : item));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setRegisteredModels([]);
+      setRegisteredError(message);
+      setDetectedTargets((current) => current.map((item) => item.target === value
+        ? { ...item, configValid: false, error: message }
+        : item));
+    }
+  }, [options, target]);
+
   useEffect(() => {
     if (step === 'provider' && source === 'models.dev' && !catalog) void loadCatalog();
   }, [step, source, catalog, loadCatalog, catalogLoader]);
+
+  useEffect(() => {
+    if (!detecting) loadRegisteredModels(target);
+  }, [detecting, target, loadRegisteredModels]);
 
   useEffect(() => {
     if (!process.stdout.isTTY) return;
@@ -536,6 +668,7 @@ export function TuiApp({
     let active = true;
     void (detector ?? detectTargets)(options).then((targets) => {
       if (!active) return;
+      detectedTargetsRef.current = targets;
       setDetectedTargets(targets);
       setDetecting(false);
       const firstInstalled = targets.find((entry) => entry.installed);
@@ -557,7 +690,26 @@ export function TuiApp({
       if (input === 'q' || key.escape || key.return) exit();
       return;
     }
+    if (step === 'delete-confirm') {
+      if (working) return;
+      if (key.escape || input === 'n') {
+        setPendingDelete(undefined);
+        setStep('manage');
+        return;
+      }
+      if (input === 'y' || key.return) {
+        void confirmDelete();
+      }
+      return;
+    }
     if (step === 'source') {
+      if (input === 'm' && registeredModels.length > 0) {
+        setManageSearch('');
+        setManageCursor(0);
+        setManageMessage(undefined);
+        setStep('manage');
+        return;
+      }
       if (input === '1') setSource('manual');
       if (input === '2') setSource('models.dev');
       if (key.leftArrow) setSource('manual');
@@ -663,6 +815,56 @@ export function TuiApp({
     }
   });
 
+  const registeredGroups = useMemo(() => {
+    const grouped = new Map<string, ConfiguredModel[]>();
+    for (const model of registeredModels) {
+      const current = grouped.get(model.provider) ?? [];
+      current.push(model);
+      grouped.set(model.provider, current);
+    }
+    return Array.from(grouped, ([provider, models]) => ({
+      provider,
+      displayName: models[0]?.providerDisplayName,
+      models,
+    }));
+  }, [registeredModels]);
+
+  const manageEntries = useMemo(() => {
+    const search = manageSearch.toLowerCase();
+    return registeredGroups.flatMap((group) => {
+      const providerMatches = !search ||
+        group.provider.toLowerCase().includes(search) ||
+        Boolean(group.displayName?.toLowerCase().includes(search));
+      const models = group.models.filter((model) =>
+        !search ||
+        providerMatches ||
+        model.model.toLowerCase().includes(search) ||
+        Boolean(model.displayName?.toLowerCase().includes(search)),
+      );
+      if (!providerMatches && models.length === 0) return [];
+      return [
+        {
+          id: `provider:${group.provider}`,
+          kind: 'provider' as const,
+          provider: group.provider,
+          label: group.displayName ?? group.provider,
+          hint: `${group.models.length} model${group.models.length === 1 ? '' : 's'} · enter to delete provider`,
+        },
+        ...models.map((model) => ({
+          id: `model:${group.provider}/${model.model}`,
+          kind: 'model' as const,
+          provider: group.provider,
+          model: model.model,
+          label: model.displayName ?? model.model,
+          hint: `${model.model} · ${model.protocol} · enter to delete model`,
+        })),
+      ];
+    });
+  }, [registeredGroups, manageSearch]);
+
+  const manageItems = useMemo(() => manageEntries.map(({ id, label, hint }) => ({ id, label, hint })), [manageEntries]);
+  const manageEntryById = useMemo(() => new Map(manageEntries.map((entry) => [entry.id, entry])), [manageEntries]);
+
   const providerItems = useMemo(() => {
     if (!catalog) return [];
     const search = providerSearch.toLowerCase();
@@ -753,6 +955,55 @@ export function TuiApp({
     setStep('config');
   }
 
+  function requestDelete(deleteTarget: RegisteredDeleteTarget) {
+    setPendingDelete(deleteTarget);
+    setManageMessage(undefined);
+    setStep('delete-confirm');
+  }
+
+  async function confirmDelete() {
+    if (!pendingDelete || working) return;
+    setWorking(true);
+    setTuiError(undefined);
+    const detected = detectedTargetsRef.current.find((entry) => entry.target === target);
+    const removeOptions = optionsForDetectedTarget(options, detected);
+    try {
+      if (pendingDelete.kind === 'model') {
+        const providerModels = registeredModels.filter((model) => model.provider === pendingDelete.provider);
+        const plan = TARGET_ADAPTERS[target].remove(
+          pendingDelete.provider,
+          pendingDelete.model!,
+          providerModels.length === 1,
+          removeOptions,
+        );
+        applyChangePlan(plan, false);
+        setManageMessage(`Deleted model ${pendingDelete.provider}/${pendingDelete.model}.`);
+      } else {
+        const providerModels = registeredModels.filter((model) => model.provider === pendingDelete.provider);
+        for (const [index, model] of providerModels.entries()) {
+          const plan = TARGET_ADAPTERS[target].remove(
+            pendingDelete.provider,
+            model.model,
+            index === providerModels.length - 1,
+            removeOptions,
+          );
+          applyChangePlan(plan, false);
+        }
+        setManageMessage(`Deleted provider ${pendingDelete.provider} and ${providerModels.length} model${providerModels.length === 1 ? '' : 's'}.`);
+      }
+      loadRegisteredModels(target);
+      setPendingDelete(undefined);
+      setManageSearch('');
+      setManageCursor(0);
+      setStep('manage');
+    } catch (error) {
+      setTuiError(error instanceof Error ? error.message : String(error));
+      setStep('error');
+    } finally {
+      setWorking(false);
+    }
+  }
+
   async function applyModels() {
     setWorking(true);
     setTuiError(undefined);
@@ -831,7 +1082,19 @@ export function TuiApp({
     );
   } else if (step === 'source') {
     content = (
-      <Panel title="Configuration source" aside={<Text color={theme.faint}>step 1 / 4</Text>}>
+      <>
+        <RegisteredModelsSummary
+          models={registeredModels}
+          error={registeredError}
+          onManage={() => {
+            setManageSearch('');
+            setManageCursor(0);
+            setManageMessage(undefined);
+            setStep('manage');
+          }}
+          onDelete={requestDelete}
+        />
+        <Panel title="Configuration source" aside={<Text color={theme.faint}>step 1 / 4</Text>}>
         <MouseArea id="source-manual" active={source === 'manual'} onSelect={() => setSource('manual')}>
           <Box flexDirection="row">
             <Text color={source === 'manual' ? theme.accent : theme.faint} bold>{source === 'manual' ? '▸' : ' '}</Text>
@@ -848,7 +1111,76 @@ export function TuiApp({
           </Box>
           <Text color={theme.faint}>Pick providers and coding models from the public catalog.</Text>
         </MouseArea>
-        <Box marginTop={1}><Text color={theme.faint}><KeyHint>←/→</KeyHint> source · <KeyHint>enter</KeyHint> continue · click to choose</Text></Box>
+        <Box marginTop={1}><Text color={theme.faint}><KeyHint>←/→</KeyHint> source · <KeyHint>enter</KeyHint> continue · <KeyHint>m</KeyHint> manage registered models</Text></Box>
+        </Panel>
+      </>
+    );
+  } else if (step === 'manage') {
+    content = (
+      <>
+        <SearchPicker
+          title={`Registered models · ${targetMetadata(target).shortLabel}`}
+          aside={<Text color={theme.faint}>{registeredModels.length} model{registeredModels.length === 1 ? '' : 's'}</Text>}
+          items={manageItems}
+          search={manageSearch}
+          setSearch={setManageSearch}
+          cursor={manageCursor}
+          setCursor={setManageCursor}
+          renderItem={(item) => {
+            const entry = manageEntryById.get(item.id);
+            return (
+              <Box flexDirection="column">
+                <Text color={entry?.kind === 'provider' ? theme.accent : theme.muted} bold={entry?.kind === 'provider'}>
+                  {entry?.kind === 'provider' ? '▍ ' : '  └─ '}{item.label}
+                </Text>
+                {item.hint ? <Text color={theme.faint}>{item.hint}</Text> : null}
+              </Box>
+            );
+          }}
+          onSelect={(item) => {
+            const entry = manageEntryById.get(item.id);
+            if (entry) requestDelete(entry);
+          }}
+          onBack={() => setStep('source')}
+          error={registeredError}
+        />
+        {manageMessage ? <Box marginTop={1}><Text color={theme.green}>{manageMessage}</Text></Box> : null}
+      </>
+    );
+  } else if (step === 'delete-confirm' && pendingDelete) {
+    const providerModels = registeredModels.filter((model) => model.provider === pendingDelete.provider);
+    const deleteLabel = pendingDelete.kind === 'provider'
+      ? `provider ${pendingDelete.provider} and ${providerModels.length} model${providerModels.length === 1 ? '' : 's'}`
+      : `model ${pendingDelete.provider}/${pendingDelete.model}`;
+    content = (
+      <Panel title="Confirm delete" aside={<Text color={theme.red}>destructive</Text>}>
+        <Text color={theme.red} bold>Delete {deleteLabel}?</Text>
+        <Box marginTop={1}>
+          <Text color={theme.muted}>
+            {pendingDelete.kind === 'provider'
+              ? 'All models registered under this provider will be removed.'
+              : 'This removes the selected model from the CLI configuration.'}
+          </Text>
+        </Box>
+        {working ? <Box marginTop={1}><Text color={theme.accent}><Spinner /> Deleting…</Text></Box> : null}
+        <Box marginTop={2} flexDirection="column">
+          <MouseArea
+            id="delete-confirm"
+            active={!working}
+            onSelect={() => { if (!working) void confirmDelete(); }}
+          >
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+              <Text color={theme.red} bold>▸ Delete permanently</Text>
+              <Text color={theme.faint}>y / enter</Text>
+            </Box>
+          </MouseArea>
+          <MouseArea id="delete-cancel" compact onSelect={() => { if (!working) { setPendingDelete(undefined); setStep('manage'); } }}>
+            <Box paddingX={1} justifyContent="space-between">
+              <Text color={theme.muted}>Cancel</Text>
+              <Text color={theme.faint}>n / esc</Text>
+            </Box>
+          </MouseArea>
+        </Box>
       </Panel>
     );
   } else if (step === 'provider') {
@@ -1042,7 +1374,7 @@ export function TuiApp({
     );
   } else {
     content = (
-      <Panel title="Could not apply model" aside={<Text color={theme.red}>error</Text>}>
+      <Panel title={pendingDelete ? 'Could not delete registered model' : 'Could not apply model'} aside={<Text color={theme.red}>error</Text>}>
         <Text color={theme.red}>{tuiError ?? 'Unknown error'}</Text>
         <Box marginTop={1}><Text color={theme.faint}>[q] [enter] [esc] to exit</Text></Box>
       </Panel>

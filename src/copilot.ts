@@ -294,7 +294,9 @@ export function removeCopilotModel(
     );
   }
 
-  config.models = remainingModels;
+  config.models = config.models.filter(
+    (entry) => !(entry.provider === providerName && entry.id === modelId),
+  );
   if (removeProvider) config.providers = config.providers.filter((entry) => entry.name !== providerName);
   return {
     target: 'copilot',

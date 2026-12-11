@@ -72,7 +72,8 @@ The TUI fills the terminal and uses a two-column layout:
 - The left sidebar lists detected CLIs, installation status, config paths, and model counts.
 - Use `↑/↓` to switch CLIs on the source page. In deeper pages the sidebar is read-only; press `esc` to return before switching.
 - The right pane is the current CLI's workspace. The first installed CLI is selected automatically.
-- Mouse input is supported for CLI selection, source tabs, search results, form fields, and the Apply button.
+- The source page lists providers and models already registered for the current CLI. Press `m` or click Manage to search and delete a model or an entire provider after confirmation.
+- Mouse input is supported for CLI selection, source tabs, registered models, search results, form fields, and the Apply button.
 - The workspace is height-constrained. Use the mouse wheel or `PageUp` / `PageDown` when content overflows.
 
 ### Workflow
