@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { Command } from 'commander';
+import packageJson from '../package.json' with { type: 'json' };
 import { applyChangePlan } from './change.js';
 import { detectTargets } from './detect.js';
 import { OhMyCliError, fail } from './errors.js';
@@ -443,7 +444,7 @@ function modelsCommand(): void {
 const program = new Command();
 program
   .name('omc')
-  .version('0.1.1')
+  .version(packageJson.version)
   .description('Interactive TUI and CLI for adding models to local coding CLIs')
   .showHelpAfterError();
 
