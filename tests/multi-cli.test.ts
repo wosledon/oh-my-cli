@@ -47,20 +47,43 @@ function input(target: AddModelInput['target'], overrides: Partial<AddModelInput
 
 test('Codex writes provider, model and reasoning effort to config.toml', () => {
   const file = path.join(tempDir(), 'config.toml');
-  applyChangePlan(addCodexModel(input('codex'), file), false);
+  applyChangePlan(addCodexModel(input('codex', { protocol: 'openai-responses' }), file), false);
   const data = parse(fs.readFileSync(file, 'utf8')) as {
     model_provider: string;
     model: string;
     model_reasoning_effort: string;
-    model_providers: Record<string, { env_key: string }>;
+    model_providers: Record<string, { env_key: string; wire_api: string }>;
   };
   assert.equal(data.model_provider, 'my-provider');
   assert.equal(data.model, 'my-model');
   assert.equal(data.model_reasoning_effort, 'high');
   assert.equal(data.model_providers['my-provider']!.env_key, 'MY_API_KEY');
-  assert.equal(listCodexModels(file).length, 1);
+  assert.equal(data.model_providers['my-provider']!.wire_api, 'responses');
+  assert.equal(listCodexModels(file)[0]?.protocol, 'openai-responses');
   applyChangePlan(removeCodexModel('my-provider', 'my-model', true, file), false);
   assert.equal(listCodexModels(file).length, 0);
+});
+
+test('Codex rejects Chat Completions providers', () => {
+  const file = path.join(tempDir(), 'config.toml');
+  assert.throws(
+    () => addCodexModel(input('codex', { protocol: 'openai' }), file),
+    /Responses API only/,
+  );
+  assert.equal(fs.existsSync(file), false);
+});
+
+test('Codex treats an omitted wire_api as Responses', () => {
+  const file = path.join(tempDir(), 'config.toml');
+  fs.writeFileSync(file, [
+    'model_provider = "custom"',
+    'model = "my-model"',
+    '[model_providers.custom]',
+    'name = "Custom"',
+    'base_url = "https://example.com/v1"',
+    'env_key = "CUSTOM_API_KEY"',
+  ].join('\n'), 'utf8');
+  assert.equal(listCodexModels(file)[0]?.protocol, 'openai-responses');
 });
 
 test('Kimi Code writes provider, model alias and thinking metadata', () => {

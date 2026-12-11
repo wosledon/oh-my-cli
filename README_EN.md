@@ -162,7 +162,7 @@ omc add `
   --api-key-env DEEPSEEK_API_KEY
 ```
 
-If `--api-key-env` is omitted, oh-my-cli generates a consistent name: `OMC_<PROVIDER>_API_KEY`, for example `OMC_OPENROUTER_API_KEY`. Existing credentials are never renamed automatically. Copilot stores an `apiKeyCommand` instead of the key itself; Qwen stores a `$ENV_NAME` reference and requires that variable to be available.
+If `--api-key-env` is omitted, oh-my-cli generates a consistent name: `OMC_<PROVIDER>_API_KEY`, for example `OMC_OPENROUTER_API_KEY`. Existing credentials are never renamed automatically. Copilot stores an `apiKeyCommand` instead of the key itself; current Qwen configurations store a `modelProviders[].envKey` reference, while legacy configurations store a `$ENV_NAME` reference. Environment-variable credentials require that variable to be available.
 
 ## Manual configuration
 
@@ -205,12 +205,12 @@ omc add `
 | --- | --- |
 | Copilot CLI | `openai`, `anthropic`, `google`, `azure` |
 | Qwen Code | `openai`, `openai-responses`, `anthropic`, `gemini` |
-| Codex | `openai`, `openai-responses` |
+| Codex | `openai-responses` |
 | Kimi Code | `openai`, `openai-responses`, `anthropic`, `gemini` |
 | Pi / Step Code | `openai`, `openai-responses`, `anthropic`, `gemini` |
 | Claude Code | `anthropic` |
 
-OpenAI-compatible providers can use `--wire-api responses` for the Responses API.
+OpenAI-compatible providers can use `--wire-api responses` for the Responses API. Current Codex versions support only the Responses API; gateways that expose only Chat Completions require a protocol converter.
 
 Copilot models receive `capabilities.supports.reasoning_effort`, which enables effort switching in Copilot's model picker. `--reasoning-effort high` also writes `"effortLevel": "high"` to `~/.copilot/settings.json`. The TUI exposes the same setting under advanced options.
 
@@ -256,7 +256,8 @@ Per-target path overrides such as `--copilot-config <path>`, `--codex-config <pa
 
 ### Target-specific details
 
-- **Codex** uses `model_providers`, `env_key`, and `model_reasoning_effort`.
+- **Qwen Code** supports both the current `modelProviders` / `providerProtocol` schema and the legacy `providers` schema. Existing entries are preserved, and new models use the schema already selected by the file.
+- **Codex** uses `model_providers`, `env_key`, and `model_reasoning_effort`. Current versions support only the Responses API (`wire_api = "responses"`).
 - **Kimi Code** uses `providers` / `models` tables with `api_key_env`, `support_efforts`, and `default_effort`.
 - **Pi** registers custom providers in `models.json`, writes defaults to `settings.json`, and supports `thinkingLevelMap`.
 - **Step Code** registers custom models in `~/.stepcode/models.json` and writes the default model to `config.toml`.
@@ -308,7 +309,7 @@ npm run dist
 
 `npm run dist` creates a standalone executable for the current platform in `dist-bin/`. Standalone builds use Node.js SEA mode with full ICU data so the Ink TUI works without an external Node.js installation. The release workflow cross-builds Windows x64, Linux x64/arm64, and macOS x64/arm64, then publishes archives to GitHub Releases.
 
-The Qwen adapter currently supports the legacy `providers` schema used by the preview build. If a newer `modelProviders` schema is detected, oh-my-cli reports an explicit error instead of overwriting unknown configuration.
+The Qwen adapter supports the current `modelProviders` schema and the legacy `providers` schema. When `modelProviders` or `$version: 4` is present, additions and removals use the current schema while preserving existing legacy providers.
 
 ## License
 

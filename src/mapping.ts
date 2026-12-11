@@ -30,6 +30,7 @@ export function validateProtocol(target: TargetId, protocol: Protocol): void {
 
 export function inferProtocol(provider: ModelsDevProvider, target: TargetId, wireApi?: 'completions' | 'responses'): Protocol {
   if (target === 'claude') return 'anthropic';
+  if (target === 'codex') return wireApi === 'completions' ? 'openai' : 'openai-responses';
   const npm = provider.npm ?? '';
   if (provider.id === 'anthropic' || npm === '@ai-sdk/anthropic') return 'anthropic';
   if (provider.id === 'google' || npm.startsWith('@ai-sdk/google')) return target === 'copilot' ? 'google' : 'gemini';

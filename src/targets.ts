@@ -36,7 +36,7 @@ export const TARGET_METADATA: Record<TargetId, TargetMetadata> = {
     label: 'OpenAI Codex',
     shortLabel: 'Codex',
     command: 'codex',
-    protocols: ['openai', 'openai-responses'],
+    protocols: ['openai-responses'],
     configPath: () => codexConfigPath(),
   },
   kimi: {

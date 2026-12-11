@@ -319,7 +319,7 @@ function defaultForm(
   modelId?: string,
   existing?: ConfiguredModel,
 ): FormValues {
-  const protocol = provider ? inferProtocol(provider, target) : 'openai';
+  const protocol = provider ? inferProtocol(provider, target) : target === 'codex' ? 'openai-responses' : 'openai';
   let baseUrl = '';
   if (provider) {
     try {

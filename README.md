@@ -162,7 +162,7 @@ omc add `
   --api-key-env DEEPSEEK_API_KEY
 ```
 
-如果没有显式传入 `--api-key-env`，工具会为 models.dev 提供商生成统一前缀的环境变量名：`OMC_<PROVIDER>_API_KEY`（例如 `OMC_OPENROUTER_API_KEY`）。已有配置的凭据不会被自动改名。Copilot CLI 会把密钥读取封装成 `apiKeyCommand`，不把密钥本身写入配置文件。Qwen Code 会写入 `$ENV_NAME` 引用，并要求该环境变量当前可用。
+如果没有显式传入 `--api-key-env`，工具会为 models.dev 提供商生成统一前缀的环境变量名：`OMC_<PROVIDER>_API_KEY`（例如 `OMC_OPENROUTER_API_KEY`）。已有配置的凭据不会被自动改名。Copilot CLI 会把密钥读取封装成 `apiKeyCommand`，不把密钥本身写入配置文件。Qwen Code 新版配置写入 `modelProviders[].envKey` 引用，旧版配置写入 `$ENV_NAME` 引用；环境变量模式要求该变量当前可用。
 
 ## 手动添加模型
 
@@ -205,8 +205,9 @@ omc add `
 | --- | --- |
 | Copilot CLI | `openai`、`anthropic`、`google`、`azure` |
 | Qwen Code | `openai`、`openai-responses`、`anthropic`、`gemini` |
+| Codex | `openai-responses` |
 
-OpenAI-compatible 提供商还可以用 `--wire-api responses` 指定 Responses API。
+OpenAI-compatible 提供商还可以用 `--wire-api responses` 指定 Responses API。当前 Codex 只支持 Responses API；仅支持 Chat Completions 的网关需要先做协议转换。
 
 Copilot 模型会写入 `capabilities.supports.reasoning_effort`，这样 Copilot CLI 的模型选择器可以切换该模型支持的思考强度。传入 `--reasoning-effort high` 时，还会在 `~/.copilot/settings.json` 写入 `"effortLevel": "high"` 作为默认值。TUI 的“高级选项”里同样可以设置。
 
@@ -258,7 +259,8 @@ Copilot CLI 会在下一次启动时读取 `providers.json`。Qwen Code 当前 p
 
 各 CLI 的配置差异：
 
-- Codex 使用 `model_providers`，API Key 通过 `env_key` 引用环境变量；支持 `model_reasoning_effort`。
+- Qwen Code 支持新版 `modelProviders` / `providerProtocol` 和旧版 `providers`；已有配置会保留，新增模型写入文件当前使用的 schema。
+- Codex 使用 `model_providers`，API Key 通过 `env_key` 引用环境变量；当前版本仅支持 Responses API（`wire_api = "responses"`），并支持 `model_reasoning_effort`。
 - Kimi Code 使用 `providers` / `models` 表，支持 `api_key_env`、`support_efforts` 和 `default_effort`。
 - Pi 使用 `models.json` 注册自定义 provider/model，默认模型写入 `settings.json`；支持 `thinkingLevelMap`。
 - Step Code 使用 `~/.stepcode/models.json` 注册自定义模型，默认模型写入 `config.toml`。
@@ -308,7 +310,7 @@ npm run dist
 
 `npm run dist` 会为当前平台生成独立可执行文件到 `dist-bin/`。独立构建使用带完整 ICU 数据的 Node.js SEA 模式，使 Ink TUI 无需安装 Node.js 即可运行。Release 工作流会交叉构建 Windows x64、Linux x64/arm64、macOS x64/arm64，打包并发布到 GitHub Releases。
 
-当前 Qwen Code adapter 只支持安装版本使用的 legacy `providers` 配置。如果检测到新版 `modelProviders` 配置，工具会明确报错而不是覆盖不认识的配置。
+Qwen Code adapter 支持新版 `modelProviders` 配置以及旧版 `providers` 配置。检测到 `modelProviders` 或 `$version: 4` 时，新增和删除操作使用新版 schema，同时保留已有的旧版 provider。
 
 ## 许可证
 

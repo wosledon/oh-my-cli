@@ -22,7 +22,7 @@ export function listCodexModels(filePath = codexConfigPath()): ConfiguredModel[]
   const baseUrl = entry && typeof entry.base_url === 'string' ? entry.base_url : '';
   const protocol = entry && typeof entry.wire_api === 'string'
     ? entry.wire_api === 'responses' ? 'openai-responses' : 'openai'
-    : 'openai';
+    : 'openai-responses';
   return [{
     target: 'codex',
     provider,
@@ -36,8 +36,8 @@ export function listCodexModels(filePath = codexConfigPath()): ConfiguredModel[]
 }
 
 export function addCodexModel(input: AddModelInput, filePath = codexConfigPath()): ChangePlan {
-  if (input.protocol !== 'openai' && input.protocol !== 'openai-responses') {
-    fail('unsupported_protocol', 'Codex custom providers currently support openai or openai-responses only.');
+  if (input.protocol !== 'openai-responses') {
+    fail('unsupported_protocol', 'Current Codex versions support the Responses API only. Use --protocol openai-responses or --wire-api responses.');
   }
   if (input.credential.kind === 'inline') {
     fail('unsupported_credential', 'Codex reads API keys from environment variables. Use an environment variable name.');

@@ -35,7 +35,7 @@ omc add --target copilot --source models.dev --provider deepseek --model deepsee
 omc add --target copilot --source models.dev --provider deepseek --model deepseek-v4-flash --api-key-env DEEPSEEK_API_KEY
 ```
 
-Use `--target qwen` for Qwen Code. The Qwen adapter supports the installed preview's legacy `providers` schema and writes `$ENV_NAME` credential references.
+Use `--target qwen` for Qwen Code. The Qwen adapter supports the current `modelProviders` / `providerProtocol` schema and the legacy `providers` schema. Current configurations use `envKey` references; legacy configurations use `$ENV_NAME` references.
 
 ## Add manually
 
@@ -57,5 +57,5 @@ omc remove --target qwen --provider local --model qwen3-coder --dry-run
 - Never print or commit API keys.
 - Prefer `--api-key-env`; inline `--api-key` values are stored in plain text.
 - Use `--dry-run` before the first write to an existing configuration.
-- Do not overwrite the newer Qwen `modelProviders` schema; the tool reports an explicit error.
-- Restart Copilot CLI after changing `providers.json`; restart the current Qwen preview after provider changes.
+- Preserve unrelated Qwen providers and settings when adding or removing models.
+- Restart Copilot CLI after changing `providers.json`; restart Qwen Code after changing `providerProtocol` mappings.

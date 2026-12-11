@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
+import { inferProtocol, validateProtocol } from '../src/mapping.js';
 import { fetchModelsDev, findModel, findProvider, modelEffortLevels, modelHasVision } from '../src/models-dev.js';
 
 test('fetchModelsDev validates and normalizes the catalog', async (t) => {
@@ -46,4 +47,12 @@ test('fetchModelsDev validates and normalizes the catalog', async (t) => {
   assert.equal(modelHasVision(model), true);
   assert.deepEqual(modelEffortLevels(model), ['low', 'high']);
   assert.throws(() => findModel(provider, 'missing'), /was not found/);
+});
+
+test('Codex protocol inference defaults to Responses and rejects Chat Completions', () => {
+  const provider = { id: 'demo', name: 'Demo', api: 'https://example.test/v1', models: {} };
+  assert.equal(inferProtocol(provider, 'codex'), 'openai-responses');
+  assert.equal(inferProtocol(provider, 'codex', 'responses'), 'openai-responses');
+  assert.equal(inferProtocol(provider, 'codex', 'completions'), 'openai');
+  assert.throws(() => validateProtocol('codex', 'openai'), /Supported: openai-responses/);
 });
