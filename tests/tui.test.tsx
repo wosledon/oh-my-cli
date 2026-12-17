@@ -43,6 +43,8 @@ test('TUI detects local CLIs and navigates to manual configuration', async () =>
     assert.match(lastFrame() ?? '', /GitHub Copilot/);
     assert.match(lastFrame() ?? '', /Qwen Code/);
     assert.match(lastFrame() ?? '', /Configuration source/);
+    assert.match(lastFrame() ?? '', /Browse models\.dev/);
+    assert.match(lastFrame() ?? '', /models\.dev catalog.*2\/2/);
     stdin.write('\u001B[D');
     await tick();
     stdin.write('\r');
@@ -91,6 +93,10 @@ test('TUI supports selecting and applying multiple models', async () => {
     await tick();
     stdin.write(' ');
     await tick();
+    stdin.write('zzz');
+    await tick();
+    assert.match(lastFrame() ?? '', /No matches/);
+    assert.match(lastFrame() ?? '', /Continue with 2 selected/);
     stdin.write('\r');
     await tick();
     assert.match(lastFrame() ?? '', /API key source/);
@@ -99,13 +105,25 @@ test('TUI supports selecting and applying multiple models', async () => {
     assert.match(lastFrame() ?? '', /Review 2 models/);
     assert.match(lastFrame() ?? '', /Alpha Model/);
     assert.match(lastFrame() ?? '', /Beta Model/);
+    stdin.write('\u001B[B');
+    await tick();
+    stdin.write('\r');
+    await tick();
+    assert.match(lastFrame() ?? '', /API key source/);
+    stdin.write('\u0013');
+    await tick();
     stdin.write('\r');
     await tick();
     await tick();
     assert.match(lastFrame() ?? '', /Models written/);
+    assert.match(lastFrame() ?? '', /Configure another CLI/);
     const written = fs.readFileSync(config, 'utf8');
     assert.match(written, /alpha/);
     assert.match(written, /beta/);
+    stdin.write('\r');
+    await tick();
+    assert.match(lastFrame() ?? '', /Configuration source/);
+    assert.match(lastFrame() ?? '', /models\.dev \/ qwen/);
   } finally {
     unmount();
     fs.rmSync(directory, { recursive: true, force: true });
@@ -144,6 +162,7 @@ test('TUI accepts an inline API key after model selection', async () => {
     await tick();
     await tick();
     assert.match(lastFrame() ?? '', /paste key/);
+    assert.match(lastFrame() ?? '', /paste key.*2\/3/);
     assert.match(lastFrame() ?? '', /API key/);
     stdin.write('\u0013');
     await tick();
@@ -200,6 +219,12 @@ test('TUI keeps an existing provider credential when adding another model', asyn
     stdin.write('\r');
     await tick();
     assert.match(lastFrame() ?? '', /Models written/);
+    stdin.write('\u001B[B');
+    await tick();
+    stdin.write('\r');
+    await tick();
+    assert.match(lastFrame() ?? '', /Configuration source/);
+    assert.match(lastFrame() ?? '', /models\.dev \/ copilot/);
     const saved = JSON.parse(fs.readFileSync(config, 'utf8')) as {
       providers: Array<{ apiKey?: string }>;
       models: Array<{ id: string }>;
@@ -349,7 +374,9 @@ test('TUI can cancel and then confirm provider deletion', async () => {
     await tick();
     assert.match(lastFrame() ?? '', /Delete provider alpha and 2 models\?/);
 
-    stdin.write('\u001B');
+    stdin.write('\u001B[B');
+    await tick();
+    stdin.write('\r');
     await tick();
     assert.match(lastFrame() ?? '', /Registered models · Copilot/);
     assert.equal(fs.readFileSync(config, 'utf8'), original);

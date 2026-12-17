@@ -204,6 +204,31 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+function HorizontalChoice({
+  choices,
+  labels,
+  value,
+  active = false,
+}: {
+  choices: string[];
+  labels?: string[];
+  value: string;
+  active?: boolean;
+}) {
+  const index = Math.max(0, choices.indexOf(value));
+  const label = labels?.[index] ?? choices[index] ?? value;
+  return (
+    <Box flexDirection="row">
+      <Text color={active ? theme.accent : theme.faint}>◀ </Text>
+      <Box paddingX={1} backgroundColor={active ? theme.accentSoft : undefined}>
+        <Text color={active ? theme.accent : theme.muted} bold={active}>{label}</Text>
+      </Box>
+      <Text color={active ? theme.accent : theme.faint}> ▶</Text>
+      <Text color={theme.faint}>  {index + 1}/{choices.length}</Text>
+    </Box>
+  );
+}
+
 function RegisteredModelsSummary({
   models,
   error,
@@ -333,10 +358,14 @@ function SearchPicker({
       return;
     }
     if (key.ctrl) return;
-    if (loading || items.length === 0) return;
-    if (key.upArrow || input === 'k') {
+    if (loading) return;
+    if (items.length === 0) {
+      if (key.return && onConfirm && selectedIds?.length) onConfirm(selectedIds);
+      return;
+    }
+    if (key.upArrow) {
       setCursor((current) => Math.max(0, current - 1));
-    } else if (key.downArrow || input === 'j') {
+    } else if (key.downArrow) {
       setCursor((current) => Math.min(items.length - 1, current + 1));
     } else if (input === ' ' && onToggle && items[cursor]) {
       onToggle(items[cursor].id);
@@ -410,6 +439,22 @@ function SearchPicker({
           </Box>
         </>
       ) : null}
+      <Box marginTop={1} flexDirection="column">
+        {onConfirm && selectedIds && selectedIds.length > 0 ? (
+          <MouseArea id={`picker-confirm-${title}`} active onSelect={() => onConfirm(selectedIds)}>
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+              <Text color={theme.accent} bold>▸ Continue with {selectedIds.length} selected</Text>
+              <Text color={theme.faint}>enter</Text>
+            </Box>
+          </MouseArea>
+        ) : null}
+        <MouseArea id={`picker-back-${title}`} compact onSelect={onBack}>
+          <Box paddingX={1} justifyContent="space-between">
+            <Text color={theme.muted}>← Back</Text>
+            <Text color={theme.faint}>esc</Text>
+          </Box>
+        </MouseArea>
+      </Box>
     </Panel>
   );
 }
@@ -582,6 +627,8 @@ export function TuiApp({
   const [working, setWorking] = useState(false);
   const [result, setResult] = useState<string>();
   const [tuiError, setTuiError] = useState<string>();
+  const [errorReturnStep, setErrorReturnStep] = useState<'review' | 'manage'>('review');
+  const [actionCursor, setActionCursor] = useState(0);
 
   const loadCatalog = useCallback(async () => {
     setLoading(true);
@@ -622,6 +669,10 @@ export function TuiApp({
   useEffect(() => {
     if (!detecting) loadRegisteredModels(target);
   }, [detecting, target, loadRegisteredModels]);
+
+  useEffect(() => {
+    setActionCursor(0);
+  }, [step]);
 
   useEffect(() => {
     if (!process.stdout.isTTY) return;
@@ -671,10 +722,10 @@ export function TuiApp({
       detectedTargetsRef.current = targets;
       setDetectedTargets(targets);
       setDetecting(false);
-      const firstInstalled = targets.find((entry) => entry.installed);
-      if (firstInstalled && step === 'welcome') {
-        setTarget(firstInstalled.target);
-        setForm(defaultForm(firstInstalled.target));
+      const initialTarget = targets.find((entry) => entry.installed) ?? targets[0];
+      if (initialTarget && step === 'welcome') {
+        setTarget(initialTarget.target);
+        setForm(defaultForm(initialTarget.target));
         setStep('source');
       }
     });
@@ -686,8 +737,36 @@ export function TuiApp({
       exit();
       return;
     }
-    if (step === 'done' || step === 'error') {
-      if (input === 'q' || key.escape || key.return) exit();
+    if (step === 'done') {
+      if (input === 'q') {
+        exit();
+      } else if (key.escape) {
+        continueAfterSuccess(false);
+      } else if (key.upArrow || input === 'k') {
+        setActionCursor((current) => Math.max(0, current - 1));
+      } else if (key.downArrow || input === 'j') {
+        const actionCount = nextTarget() !== target ? 3 : 2;
+        setActionCursor((current) => Math.min(actionCount - 1, current + 1));
+      } else if (input === 'a') {
+        continueAfterSuccess(false);
+      } else if (key.return) {
+        activateDoneAction();
+      }
+      return;
+    }
+    if (step === 'error') {
+      if (input === 'q') {
+        exit();
+      } else if (key.escape || input === 'b') {
+        returnFromError();
+      } else if (key.upArrow || input === 'k') {
+        setActionCursor((current) => Math.max(0, current - 1));
+      } else if (key.downArrow || input === 'j') {
+        setActionCursor((current) => Math.min(1, current + 1));
+      } else if (key.return) {
+        if (actionCursor === 0) returnFromError();
+        else exit();
+      }
       return;
     }
     if (step === 'delete-confirm') {
@@ -697,8 +776,19 @@ export function TuiApp({
         setStep('manage');
         return;
       }
-      if (input === 'y' || key.return) {
+      if (key.upArrow || input === 'k') {
+        setActionCursor((current) => Math.max(0, current - 1));
+        return;
+      }
+      if (key.downArrow || input === 'j') {
+        setActionCursor((current) => Math.min(1, current + 1));
+        return;
+      }
+      if (input === 'y' || (key.return && actionCursor === 0)) {
         void confirmDelete();
+      } else if (key.return) {
+        setPendingDelete(undefined);
+        setStep('manage');
       }
       return;
     }
@@ -725,30 +815,20 @@ export function TuiApp({
         if (next) chooseTarget(next.target);
       }
       if (key.return) {
-        setFormError(undefined);
-        if (source === 'models.dev') {
-          setProviderSearch('');
-          setStep('provider');
-        } else {
-          setForm(defaultForm(target));
-          setFieldIndex(0);
-          setAdvancedOpen(false);
-          setStep('config');
-        }
+        continueFromSource();
       }
     } else if (step === 'config') {
       const fields = visibleFieldsFor(target, form, advancedOpen, source, reasoningEfforts);
       const field = fields[fieldIndex];
       if (!field) return;
       if (key.escape) {
-        setFormError(undefined);
-        setStep(source === 'models.dev' ? 'model' : 'source');
+        goBackFromConfig();
         return;
       }
       if (key.upArrow || (key.tab && key.shift)) {
-        if (fieldIndex === 0 && advancedOpen) {
-          setAdvancedOpen(false);
-          setFieldIndex(0);
+        const basicFieldCount = visibleFieldsFor(target, form, false, source, reasoningEfforts).length;
+        if (advancedOpen && fieldIndex === basicFieldCount) {
+          hideAdvancedFields();
         } else {
           setFieldIndex((current) => Math.max(0, current - 1));
         }
@@ -756,30 +836,18 @@ export function TuiApp({
       }
       if (key.downArrow || key.tab) {
         if (fieldIndex === fields.length - 1 && !advancedOpen) {
-          setAdvancedOpen(true);
-          setFieldIndex(fields.filter((item) => !item.advanced).length);
+          showAdvancedFields();
         } else {
           setFieldIndex((current) => Math.min(fields.length - 1, current + 1));
         }
         return;
       }
       if (field.choice && (key.leftArrow || key.rightArrow)) {
-        const currentIndex = field.choice.indexOf(String(form[field.key]));
-        const nextIndex = Math.max(
-          0,
-          Math.min(field.choice.length - 1, currentIndex + (key.leftArrow ? -1 : 1)),
-        );
-        setForm((current) => ({ ...current, [field.key]: field.choice![nextIndex] }));
+        cycleChoice(field, key.leftArrow ? -1 : 1);
         return;
       }
       if (key.ctrl && input === 's') {
-        const error = validateForm(target, form, source);
-        if (error) {
-          setFormError(error);
-          return;
-        }
-        setFormError(undefined);
-        setStep('review');
+        openReview();
         return;
       }
       if (key.return) {
@@ -787,30 +855,29 @@ export function TuiApp({
         if (fieldIndex < fields.length - 1) {
           setFieldIndex((current) => current + 1);
         } else {
-          const error = validateForm(target, form, source);
-          if (error) {
-            setFormError(error);
-            return;
-          }
-          setStep('review');
+          openReview();
         }
       }
     } else if (step === 'review') {
+      if (key.upArrow || input === 'k') {
+        setActionCursor((current) => Math.max(0, current - 1));
+        return;
+      }
+      if (key.downArrow || input === 'j') {
+        setActionCursor((current) => Math.min(1, current + 1));
+        return;
+      }
       if (key.escape || input === 'e') {
-        setFieldIndex(credentialFocusIndex(target, form, source));
-        setAdvancedOpen(false);
-        setFormError(undefined);
-        setStep('config');
+        editConfiguration();
         return;
       }
       if (key.return && !working) {
-        const error = validateForm(target, form, source);
-        if (error) {
-          setFormError(error);
-          setStep('config');
-          return;
+        if (actionCursor === 0) {
+          if (!openReview()) return;
+          void applyModels();
+        } else {
+          editConfiguration();
         }
-        void applyModels();
       }
     }
   });
@@ -916,7 +983,106 @@ export function TuiApp({
     setFieldIndex(0);
     setAdvancedOpen(false);
     setFormError(undefined);
+    setProvider(undefined);
+    setProviderSearch('');
+    setProviderCursor(0);
+    setModelSearch('');
+    setModelCursor(0);
+    setSelectedModelIds([]);
+    setModelId(undefined);
+    setResult(undefined);
+    loadRegisteredModels(value);
     setStep('source');
+  }
+
+  function nextTarget(): TargetId | undefined {
+    const installed = detectedTargets.filter((entry) => entry.installed);
+    const candidates = installed.length > 0 ? installed : detectedTargets;
+    if (candidates.length === 0) return undefined;
+    const currentIndex = candidates.findIndex((entry) => entry.target === target);
+    return candidates[(currentIndex + 1 + candidates.length) % candidates.length]?.target;
+  }
+
+  function continueAfterSuccess(switchTarget: boolean) {
+    const candidate = switchTarget ? nextTarget() : target;
+    chooseTarget(candidate ?? target);
+  }
+
+  function activateDoneAction() {
+    if (actionCursor === 0) {
+      continueAfterSuccess(true);
+    } else if (nextTarget() !== target && actionCursor === 1) {
+      continueAfterSuccess(false);
+    } else {
+      exit();
+    }
+  }
+
+  function returnFromError() {
+    setTuiError(undefined);
+    if (errorReturnStep === 'manage') setPendingDelete(undefined);
+    setStep(errorReturnStep);
+  }
+
+  function continueFromSource() {
+    setFormError(undefined);
+    if (source === 'models.dev') {
+      setProviderSearch('');
+      setStep('provider');
+    } else {
+      setForm(defaultForm(target));
+      setFieldIndex(0);
+      setAdvancedOpen(false);
+      setStep('config');
+    }
+  }
+
+  function goBackFromConfig() {
+    setFormError(undefined);
+    setStep(source === 'models.dev' ? 'model' : 'source');
+  }
+
+  function openReview(): boolean {
+    const error = validateForm(target, form, source);
+    if (error) {
+      setFormError(error);
+      setStep('config');
+      return false;
+    }
+    setFormError(undefined);
+    setStep('review');
+    return true;
+  }
+
+  function editConfiguration() {
+    setFieldIndex(credentialFocusIndex(target, form, source));
+    setAdvancedOpen(false);
+    setFormError(undefined);
+    setStep('config');
+  }
+
+  function cycleChoice(field: Field, direction: -1 | 1) {
+    if (!field.choice?.length) return;
+    setForm((current) => {
+      const choices = field.choice!;
+      const currentIndex = choices.indexOf(String(current[field.key]));
+      const nextIndex = currentIndex < 0
+        ? direction > 0 ? 0 : choices.length - 1
+        : (currentIndex + direction + choices.length) % choices.length;
+      return { ...current, [field.key]: choices[nextIndex] };
+    });
+  }
+
+  function showAdvancedFields() {
+    const basicFields = visibleFieldsFor(target, form, false, source, reasoningEfforts);
+    setAdvancedOpen(true);
+    setFieldIndex(basicFields.length);
+  }
+
+  function hideAdvancedFields() {
+    const basicFields = visibleFieldsFor(target, form, false, source, reasoningEfforts);
+    setAdvancedOpen(false);
+    setFieldIndex(Math.max(0, basicFields.length - 1));
   }
 
   function chooseProvider(item: { id: string }) {
@@ -944,7 +1110,7 @@ export function TuiApp({
     const selected = ordered.length > 0 ? ordered : ids;
     setSelectedModelIds(selected);
     setModelId(selected[0] ?? '');
-    const existing = TARGET_ADAPTERS[target].list(options).find(
+    const existing = registeredModels.find(
       (model) => model.provider === slugify(provider.id) || model.provider === provider.name,
     );
     const nextForm = defaultForm(target, provider, selected[0], existing);
@@ -998,6 +1164,7 @@ export function TuiApp({
       setStep('manage');
     } catch (error) {
       setTuiError(error instanceof Error ? error.message : String(error));
+      setErrorReturnStep('manage');
       setStep('error');
     } finally {
       setWorking(false);
@@ -1025,6 +1192,8 @@ export function TuiApp({
       }
       const modelIds = source === 'models.dev' ? selectedModelIds : [values.modelId.trim()];
       const selectedEffort = reasoningEfforts.includes(values.reasoningEffort) ? values.reasoningEffort : undefined;
+      const detected = detectedTargetsRef.current.find((entry) => entry.target === target);
+      const applyOptions = optionsForDetectedTarget(options, detected);
       for (const [index, model] of modelIds.entries()) {
         const selectedModel = provider?.models[model];
         const input: AddModelInput = {
@@ -1051,14 +1220,16 @@ export function TuiApp({
             : selectedEffort ? [selectedEffort] : undefined,
           setDefault: index === 0 ? parseBoolean(values.setDefault, 'Set as default model') : false,
         };
-        const plan = TARGET_ADAPTERS[target].add(input, options);
+        const plan = TARGET_ADAPTERS[target].add(input, applyOptions);
         applyChangePlan(plan, false);
         results.push(`${plan.selector}\n${plan.changes.map((change) => change.path).join('\n')}`);
       }
       setResult(results.join('\n\n'));
+      loadRegisteredModels(target);
       setStep('done');
     } catch (error) {
       setTuiError(error instanceof Error ? error.message : String(error));
+      setErrorReturnStep('review');
       setStep('error');
     } finally {
       setWorking(false);
@@ -1095,6 +1266,14 @@ export function TuiApp({
           onDelete={requestDelete}
         />
         <Panel title="Configuration source" aside={<Text color={theme.faint}>step 1 / 4</Text>}>
+        <Box marginBottom={1}>
+          <HorizontalChoice
+            choices={['manual', 'models.dev']}
+            labels={['Manual configuration', 'models.dev catalog']}
+            value={source}
+            active
+          />
+        </Box>
         <MouseArea id="source-manual" active={source === 'manual'} onSelect={() => setSource('manual')}>
           <Box flexDirection="row">
             <Text color={source === 'manual' ? theme.accent : theme.faint} bold>{source === 'manual' ? '▸' : ' '}</Text>
@@ -1111,7 +1290,15 @@ export function TuiApp({
           </Box>
           <Text color={theme.faint}>Pick providers and coding models from the public catalog.</Text>
         </MouseArea>
-        <Box marginTop={1}><Text color={theme.faint}><KeyHint>←/→</KeyHint> source · <KeyHint>enter</KeyHint> continue · <KeyHint>m</KeyHint> manage registered models</Text></Box>
+        <Box marginTop={1}>
+          <MouseArea id="source-continue" active onSelect={continueFromSource}>
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+              <Text color={theme.accent} bold>▸ {source === 'models.dev' ? 'Browse models.dev' : 'Configure manually'}</Text>
+              <Text color={theme.faint}>enter</Text>
+            </Box>
+          </MouseArea>
+        </Box>
+        <Box marginTop={1}><Text color={theme.faint}><KeyHint>←/→</KeyHint> source · <KeyHint>m</KeyHint> manage registered models</Text></Box>
         </Panel>
       </>
     );
@@ -1166,7 +1353,7 @@ export function TuiApp({
         <Box marginTop={2} flexDirection="column">
           <MouseArea
             id="delete-confirm"
-            active={!working}
+            active={!working && actionCursor === 0}
             onSelect={() => { if (!working) void confirmDelete(); }}
           >
             <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
@@ -1174,7 +1361,7 @@ export function TuiApp({
               <Text color={theme.faint}>y / enter</Text>
             </Box>
           </MouseArea>
-          <MouseArea id="delete-cancel" compact onSelect={() => { if (!working) { setPendingDelete(undefined); setStep('manage'); } }}>
+          <MouseArea id="delete-cancel" compact active={actionCursor === 1} onSelect={() => { if (!working) { setPendingDelete(undefined); setStep('manage'); } }}>
             <Box paddingX={1} justifyContent="space-between">
               <Text color={theme.muted}>Cancel</Text>
               <Text color={theme.faint}>n / esc</Text>
@@ -1240,7 +1427,6 @@ export function TuiApp({
           const isCredentialValue = item.key === 'credentialValue';
           const inputKey = isCredentialValue && form.credentialMode === 'inline' ? 'inlineKey' : item.key;
           const value = form[inputKey];
-          const choiceIndex = item.choice ? item.choice.indexOf(String(value)) : -1;
           const label = isCredentialValue
             ? form.credentialMode === 'inline' ? 'API key' : 'API key env var'
             : item.label;
@@ -1254,7 +1440,10 @@ export function TuiApp({
               key={item.key}
               id={`field-${item.key}`}
               active={active}
-              onSelect={() => setFieldIndex(index)}
+              onSelect={() => {
+                setFieldIndex(index);
+                if (item.choice) cycleChoice(item, 1);
+              }}
             >
               <Box flexDirection="row">
                 <Box width={3}>
@@ -1266,9 +1455,12 @@ export function TuiApp({
                   <Text color={active ? theme.text : theme.muted}>{label}</Text>
                 </Box>
                 {item.choice ? (
-                  <Text color={active ? theme.accent : theme.text}>
-                    {item.choiceLabels?.[Math.max(0, choiceIndex)] ?? item.choice[Math.max(0, choiceIndex)] ?? item.placeholder}
-                  </Text>
+                  <HorizontalChoice
+                    choices={item.choice}
+                    labels={item.choiceLabels}
+                    value={String(value)}
+                    active={active}
+                  />
                 ) : active ? (
                   <TextInput
                     placeholder={placeholder}
@@ -1303,9 +1495,33 @@ export function TuiApp({
           );
         })}
         {!advancedOpen ? (
-          <Text color={theme.faint}>Advanced options are collapsed. Continue to the last field to expand.</Text>
+          <Text color={theme.faint}>Advanced options are collapsed. Tab past the last field or use the button below to expand.</Text>
         ) : null}
         {formError ? <Box marginTop={1}><Text color={theme.red}>{formError}</Text></Box> : null}
+        <Box marginTop={1} flexDirection="column">
+          <MouseArea
+            id="config-advanced"
+            compact
+            onSelect={advancedOpen ? hideAdvancedFields : showAdvancedFields}
+          >
+            <Box paddingX={1} justifyContent="space-between">
+              <Text color={theme.muted}>{advancedOpen ? 'Hide advanced options' : 'Show advanced options'}</Text>
+              <Text color={theme.faint}>{advancedOpen ? 'shift+tab' : 'tab at end'}</Text>
+            </Box>
+          </MouseArea>
+          <MouseArea id="config-review" active onSelect={openReview}>
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+              <Text color={theme.accent} bold>▸ Review configuration</Text>
+              <Text color={theme.faint}>ctrl+s</Text>
+            </Box>
+          </MouseArea>
+          <MouseArea id="config-back" compact onSelect={goBackFromConfig}>
+            <Box paddingX={1} justifyContent="space-between">
+              <Text color={theme.muted}>← Back</Text>
+              <Text color={theme.faint}>esc</Text>
+            </Box>
+          </MouseArea>
+        </Box>
         <Box marginTop={1}>
           <Text color={theme.faint}>
             <KeyHint>↑/↓</KeyHint> or <KeyHint>tab</KeyHint> field · <KeyHint>←/→</KeyHint> choice ·
@@ -1343,15 +1559,10 @@ export function TuiApp({
         <Box marginTop={2}>
           <MouseArea
             id="review-apply"
-            active
+            active={actionCursor === 0}
             onSelect={() => {
               if (working) return;
-              const error = validateForm(target, form, source);
-              if (error) {
-                setFormError(error);
-                setStep('config');
-                return;
-              }
+              if (!openReview()) return;
               void applyModels();
             }}
           >
@@ -1361,29 +1572,80 @@ export function TuiApp({
             </Box>
           </MouseArea>
         </Box>
-        <Box marginTop={1}><Text color={theme.faint}>[e] edit settings · [esc] back</Text></Box>
+        <Box marginTop={1}>
+          <MouseArea id="review-edit" compact active={actionCursor === 1} onSelect={editConfiguration}>
+            <Box paddingX={1} justifyContent="space-between">
+              <Text color={theme.muted}>← Edit settings</Text>
+              <Text color={theme.faint}>e / esc</Text>
+            </Box>
+          </MouseArea>
+        </Box>
       </Panel>
     );
   } else if (step === 'done') {
+    const candidate = nextTarget();
+    const canSwitchTarget = Boolean(candidate && candidate !== target);
+    const primaryLabel = canSwitchTarget
+      ? `Configure another CLI · ${targetMetadata(candidate!).shortLabel}`
+      : 'Add another model';
     content = (
-      <Panel title="Model configured" aside={<Text color={theme.green}>success</Text>}>
+      <Panel title={`${targetMetadata(target).shortLabel} configured`} aside={<Text color={theme.green}>success</Text>}>
         <Text color={theme.green} bold>✓ Models written</Text>
         <Box marginTop={1}><Text color={theme.muted}>{result}</Text></Box>
-        <Box marginTop={1}><Text color={theme.faint}>[q] [enter] [esc] to exit</Text></Box>
+        <Box marginTop={2} flexDirection="column">
+          <MouseArea id="done-continue" active={actionCursor === 0} onSelect={() => continueAfterSuccess(true)}>
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+              <Text color={theme.accent} bold>▸ {primaryLabel}</Text>
+              <Text color={theme.faint}>enter</Text>
+            </Box>
+          </MouseArea>
+          {canSwitchTarget ? (
+            <MouseArea id="done-current-cli" compact active={actionCursor === 1} onSelect={() => continueAfterSuccess(false)}>
+              <Box paddingX={1} justifyContent="space-between">
+                <Text color={theme.muted}>Add another model to {targetMetadata(target).shortLabel}</Text>
+                <Text color={theme.faint}>a / esc</Text>
+              </Box>
+            </MouseArea>
+          ) : null}
+          <MouseArea id="done-quit" compact active={actionCursor === (canSwitchTarget ? 2 : 1)} onSelect={() => exit()}>
+            <Box paddingX={1} justifyContent="space-between">
+              <Text color={theme.muted}>Quit</Text>
+              <Text color={theme.faint}>q</Text>
+            </Box>
+          </MouseArea>
+        </Box>
       </Panel>
     );
   } else {
+    const returnLabel = errorReturnStep === 'manage' ? 'Back to registered models' : 'Back to review';
     content = (
       <Panel title={pendingDelete ? 'Could not delete registered model' : 'Could not apply model'} aside={<Text color={theme.red}>error</Text>}>
         <Text color={theme.red}>{tuiError ?? 'Unknown error'}</Text>
-        <Box marginTop={1}><Text color={theme.faint}>[q] [enter] [esc] to exit</Text></Box>
+        <Box marginTop={2} flexDirection="column">
+          <MouseArea
+            id="error-back"
+            active={actionCursor === 0}
+            onSelect={returnFromError}
+          >
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+              <Text color={theme.accent} bold>▸ {returnLabel}</Text>
+              <Text color={theme.faint}>enter / esc</Text>
+            </Box>
+          </MouseArea>
+          <MouseArea id="error-quit" compact active={actionCursor === 1} onSelect={() => exit()}>
+            <Box paddingX={1} justifyContent="space-between">
+              <Text color={theme.muted}>Quit</Text>
+              <Text color={theme.faint}>q</Text>
+            </Box>
+          </MouseArea>
+        </Box>
       </Panel>
     );
   }
 
   const sidebarWidth = Math.min(46, Math.max(30, Math.floor(columns * 0.30)));
   const wideTerminal = columns >= 100;
-  const sidebarActive = step === 'source' || step === 'welcome';
+  const sidebarActive = step === 'source' || step === 'welcome' || step === 'done';
   return (
     <MouseRegistryContext.Provider value={mouseRegistry}>
       <WheelContext.Provider value={wheelScroll}>
@@ -1448,7 +1710,9 @@ export function TuiApp({
               <Box marginTop={1}>
                 <Text color={theme.faint}>
                   {sidebarActive
-                    ? <><KeyHint>↑/↓</KeyHint> switch CLI</>
+                    ? step === 'done'
+                      ? <><KeyHint>↑/↓</KeyHint> choose action · <KeyHint>enter</KeyHint> run</>
+                      : <><KeyHint>↑/↓</KeyHint> switch CLI</>
                     : <><KeyHint>esc</KeyHint> back to switch CLI</>}
                 </Text>
               </Box>

@@ -73,7 +73,7 @@ The TUI fills the terminal and uses a two-column layout:
 - Use `↑/↓` to switch CLIs on the source page. In deeper pages the sidebar is read-only; press `esc` to return before switching.
 - The right pane is the current CLI's workspace. The first installed CLI is selected automatically.
 - The source page lists providers and models already registered for the current CLI. Press `m` or click Manage to search and delete a model or an entire provider after confirmation.
-- Mouse input is supported for CLI selection, source tabs, registered models, search results, form fields, and the Apply button.
+- Mouse input is supported throughout: every step has explicit Continue and Back actions, and you can click CLIs, sources, registered models, search results, and form fields. A selected model set has a Continue button, enum fields cycle on click, and advanced options can be expanded or collapsed directly.
 - The workspace is height-constrained. Use the mouse wheel or `PageUp` / `PageDown` when content overflows.
 
 ### Workflow
@@ -83,21 +83,25 @@ The TUI fills the terminal and uses a two-column layout:
 3. Press `space` to toggle model selection and `enter` to confirm.
 4. Configure credentials. Existing credentials are reused automatically. New providers can use an environment variable, a pasted API key, or no authentication.
 5. Review the changes and press `enter` or click Apply.
-6. For manual configuration, edit the compact form. Advanced options are collapsed by default.
+6. After a successful write, the TUI stays open: press `enter` to move to the next installed CLI, `a` / `esc` to return to the current CLI and keep adding models, or `q` to quit.
+7. For manual configuration, edit the compact form. Advanced options are collapsed by default.
 
 ### Keyboard
 
 | Key | Action |
 | --- | --- |
-| `↑/↓` or `j/k` | Move through options or fields; switch CLIs on the source page |
-| `←/→` | Change the source or an enum value |
+| `↑/↓` | Move through lists, form fields, and action buttons; switch CLIs on the source page |
+| `j/k` | Move on pages without text input; type normally in search fields |
+| `←/→` | Change the source or an enum value; move the caret in text fields |
 | `1/2` | Choose manual configuration or models.dev on the source page |
 | `space` | Toggle a model in multi-select mode |
 | `tab` | Move between form fields; continue past the last field to expand advanced options |
 | `enter` | Select or continue |
+| `a` | Add another model to the current CLI from the success page |
+| `esc` | Return to the current CLI from the success page; otherwise go back |
+| `q` | Quit from the success page |
 | `ctrl+s` | Validate the form and open review |
 | `e` | Edit settings from the review page |
-| `esc` | Go back |
 | `PageUp` / `PageDown` | Scroll the workspace |
 | `ctrl+c` | Exit |
 
