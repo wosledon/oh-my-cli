@@ -70,9 +70,9 @@ omc tui
 The TUI fills the terminal and uses a two-column layout:
 
 - The left sidebar lists detected CLIs, installation status, config paths, and model counts.
-- Use `↑/↓` to switch CLIs on the source page. In deeper pages the sidebar is read-only; press `esc` to return before switching.
+- Use `←/→` to switch CLIs on the source page. In deeper pages the sidebar is read-only; press `esc` to return before switching.
 - The right pane is the current CLI's workspace. The first installed CLI is selected automatically.
-- The source page lists providers and models already registered for the current CLI. Press `m` or click Manage to search and delete a model or an entire provider after confirmation.
+- The source page lists providers and models already registered for the current CLI. Press `tab` to focus the list, use `↑/↓` to choose an entry and `enter` to delete it. Press `m` or click Manage to search and delete a model or an entire provider after confirmation.
 - Mouse input is supported throughout: every step has explicit Continue and Back actions, and you can click CLIs, sources, registered models, search results, and form fields. A selected model set has a Continue button, enum fields cycle on click, and advanced options can be expanded or collapsed directly.
 - The workspace is height-constrained. Use the mouse wheel or `PageUp` / `PageDown` when content overflows.
 
@@ -90,12 +90,12 @@ The TUI fills the terminal and uses a two-column layout:
 
 | Key | Action |
 | --- | --- |
-| `↑/↓` | Move through lists, form fields, and action buttons; switch CLIs on the source page |
+| `↑/↓` | Move through lists, form fields, and action buttons; change the configuration source on the source page |
 | `j/k` | Move on pages without text input; type normally in search fields |
-| `←/→` | Change the source or an enum value; move the caret in text fields |
+| `←/→` | Switch CLIs on the source page or change an enum value; move the caret in text fields |
 | `1/2` | Choose manual configuration or models.dev on the source page |
 | `space` | Toggle a model in multi-select mode |
-| `tab` | Move between form fields; continue past the last field to expand advanced options |
+| `tab` | Toggle source / registered-model focus on the source page; move between form fields and expand advanced options |
 | `enter` | Select or continue |
 | `a` | Add another model to the current CLI from the success page |
 | `esc` | Return to the current CLI from the success page; otherwise go back |

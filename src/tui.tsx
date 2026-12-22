@@ -229,36 +229,55 @@ function HorizontalChoice({
   );
 }
 
+function previewRegisteredEntries(models: ConfiguredModel[]): RegisteredDeleteTarget[] {
+  const grouped = new Map<string, ConfiguredModel[]>();
+  for (const model of models) {
+    const current = grouped.get(model.provider) ?? [];
+    current.push(model);
+    grouped.set(model.provider, current);
+  }
+  return Array.from(grouped.values()).slice(0, 3).flatMap((group) => [
+    { kind: 'provider' as const, provider: group[0]!.provider },
+    ...group.slice(0, 2).map((model) => ({ kind: 'model' as const, provider: model.provider, model: model.model })),
+  ]);
+}
+
 function RegisteredModelsSummary({
   models,
   error,
+  keyboardActive,
+  cursor,
   onManage,
   onDelete,
 }: {
   models: ConfiguredModel[];
   error?: string;
+  keyboardActive: boolean;
+  cursor: number;
   onManage: () => void;
   onDelete: (target: RegisteredDeleteTarget) => void;
 }) {
-  const groups = useMemo(() => {
+  const { groups, preview, entries } = useMemo(() => {
     const grouped = new Map<string, ConfiguredModel[]>();
     for (const model of models) {
       const current = grouped.get(model.provider) ?? [];
       current.push(model);
       grouped.set(model.provider, current);
     }
-    return Array.from(grouped, ([provider, entries]) => ({
+    const groups = Array.from(grouped, ([provider, entries]) => ({
       provider,
       displayName: entries[0]?.providerDisplayName,
       models: entries,
     }));
+    const preview = groups.slice(0, 3).map((group) => ({
+      ...group,
+      models: group.models.slice(0, 2),
+    }));
+    return { groups, preview, entries: previewRegisteredEntries(models) };
   }, [models]);
-  const preview = groups.slice(0, 3).map((group) => ({
-    ...group,
-    models: group.models.slice(0, 2),
-  }));
   const shownModels = preview.reduce((total, group) => total + group.models.length, 0);
   const hiddenModels = models.length - shownModels;
+  let entryIndex = 0;
 
   return (
     <Panel
@@ -267,36 +286,46 @@ function RegisteredModelsSummary({
     >
       {error ? <Text color={theme.red}>{error}</Text> : null}
       {!error && models.length === 0 ? <Text color={theme.faint}>No models registered for this CLI yet.</Text> : null}
-      {!error && preview.map((group, groupIndex) => (
-        <Box key={group.provider} flexDirection="column" marginBottom={1}>
-          <MouseArea
-            id={`registered-provider-${groupIndex}`}
-            compact
-            onSelect={() => onDelete({ kind: 'provider', provider: group.provider })}
-          >
-            <Text color={theme.accent} bold>▍ {group.displayName ?? group.provider}</Text>
-            <Text color={theme.faint}>   {groups[groupIndex]!.models.length}{group.models.length < groups[groupIndex]!.models.length ? ` (${group.models.length} shown)` : ''} model{groups[groupIndex]!.models.length === 1 ? '' : 's'} · click to delete provider</Text>
-          </MouseArea>
-          {group.models.map((model, modelIndex) => (
+      {!error && preview.map((group, groupIndex) => {
+        const providerEntryIndex = entryIndex;
+        entryIndex += 1;
+        return (
+          <Box key={group.provider} flexDirection="column" marginBottom={1}>
             <MouseArea
-              key={`${group.provider}/${model.model}`}
-              id={`registered-model-${groupIndex}-${modelIndex}`}
+              id={`registered-provider-${groupIndex}`}
               compact
-              onSelect={() => onDelete({ kind: 'model', provider: group.provider, model: model.model })}
+              active={keyboardActive && cursor === providerEntryIndex}
+              onSelect={() => onDelete({ kind: 'provider', provider: group.provider })}
             >
-              <Text color={theme.muted}>   └─ {model.displayName ?? model.model}</Text>
-              <Text color={theme.faint}>      {model.model} · {model.protocol}</Text>
+              <Text color={theme.accent} bold>{keyboardActive && cursor === providerEntryIndex ? '▸ ' : '▍ '}{group.displayName ?? group.provider}</Text>
+              <Text color={theme.faint}>   {groups[groupIndex]!.models.length}{group.models.length < groups[groupIndex]!.models.length ? ` (${group.models.length} shown)` : ''} model{groups[groupIndex]!.models.length === 1 ? '' : 's'} · enter/click to delete</Text>
             </MouseArea>
-          ))}
-        </Box>
-      ))}
+            {group.models.map((model, modelIndex) => {
+              const modelEntryIndex = entryIndex;
+              entryIndex += 1;
+              return (
+                <MouseArea
+                  key={`${group.provider}/${model.model}`}
+                  id={`registered-model-${groupIndex}-${modelIndex}`}
+                  compact
+                  active={keyboardActive && cursor === modelEntryIndex}
+                  onSelect={() => onDelete({ kind: 'model', provider: group.provider, model: model.model })}
+                >
+                  <Text color={theme.muted}>   {keyboardActive && cursor === modelEntryIndex ? '▸' : '└─'} {model.displayName ?? model.model}</Text>
+                  <Text color={theme.faint}>      {model.model} · {model.protocol}</Text>
+                </MouseArea>
+              );
+            })}
+          </Box>
+        );
+      })}
       {hiddenModels > 0 ? <Text color={theme.faint}>+{hiddenModels} more registered model{hiddenModels === 1 ? '' : 's'}</Text> : null}
       {models.length > 0 ? (
         <Box marginTop={1}>
-          <MouseArea id="registered-manage" active onSelect={onManage}>
+          <MouseArea id="registered-manage" active={keyboardActive && cursor === entries.length} onSelect={onManage}>
             <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
-              <Text color={theme.accent} bold>▸ Manage / delete registered models</Text>
-              <Text color={theme.faint}>m</Text>
+              <Text color={theme.accent} bold>▸ Manage registered models</Text>
+              <Text color={theme.faint}>tab / m</Text>
             </Box>
           </MouseArea>
         </Box>
@@ -610,6 +639,8 @@ export function TuiApp({
   const [pendingDelete, setPendingDelete] = useState<RegisteredDeleteTarget>();
   const [manageMessage, setManageMessage] = useState<string>();
   const [source, setSource] = useState<'models.dev' | 'manual'>('models.dev');
+  const [sourceFocus, setSourceFocus] = useState<'source' | 'registered'>('source');
+  const [registeredCursor, setRegisteredCursor] = useState(0);
   const [catalog, setCatalog] = useState<ModelsDevCatalog | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string>();
@@ -673,6 +704,11 @@ export function TuiApp({
   useEffect(() => {
     setActionCursor(0);
   }, [step]);
+
+  useEffect(() => {
+    setSourceFocus('source');
+    setRegisteredCursor(0);
+  }, [target, step]);
 
   useEffect(() => {
     if (!process.stdout.isTTY) return;
@@ -793,26 +829,44 @@ export function TuiApp({
       return;
     }
     if (step === 'source') {
-      if (input === 'm' && registeredModels.length > 0) {
-        setManageSearch('');
-        setManageCursor(0);
-        setManageMessage(undefined);
-        setStep('manage');
+      const hasRegisteredModels = registeredKeyboardEntries.length > 0;
+      if (input === 'm' && hasRegisteredModels) {
+        openRegisteredManage();
+        return;
+      }
+      if (key.tab && hasRegisteredModels) {
+        setSourceFocus((current) => current === 'source' ? 'registered' : 'source');
+        return;
+      }
+      if (key.leftArrow || key.rightArrow) {
+        const direction = key.leftArrow ? -1 : 1;
+        const currentIndex = detectedTargets.findIndex((entry) => entry.target === target);
+        const next = detectedTargets[(currentIndex + direction + detectedTargets.length) % detectedTargets.length];
+        if (next) chooseTarget(next.target);
+        return;
+      }
+      if (sourceFocus === 'registered') {
+        if (key.upArrow || input === 'k') {
+          setRegisteredCursor((current) => Math.max(0, current - 1));
+        } else if (key.downArrow || input === 'j') {
+          setRegisteredCursor((current) => Math.min(registeredKeyboardEntries.length, current + 1));
+        } else if (key.return) {
+          const entry = registeredKeyboardEntries[registeredCursor];
+          if (entry) requestDelete(entry);
+          else openRegisteredManage();
+        } else if (input === '1' || input === '2') {
+          setSource(input === '1' ? 'manual' : 'models.dev');
+          setSourceFocus('source');
+        }
         return;
       }
       if (input === '1') setSource('manual');
       if (input === '2') setSource('models.dev');
-      if (key.leftArrow) setSource('manual');
-      if (key.rightArrow) setSource('models.dev');
       if (key.upArrow || input === 'k') {
-        const currentIndex = detectedTargets.findIndex((entry) => entry.target === target);
-        const previous = detectedTargets[(currentIndex - 1 + detectedTargets.length) % detectedTargets.length];
-        if (previous) chooseTarget(previous.target);
+        setSource((current) => current === 'models.dev' ? 'manual' : 'models.dev');
       }
       if (key.downArrow || input === 'j') {
-        const currentIndex = detectedTargets.findIndex((entry) => entry.target === target);
-        const next = detectedTargets[(currentIndex + 1) % detectedTargets.length];
-        if (next) chooseTarget(next.target);
+        setSource((current) => current === 'manual' ? 'models.dev' : 'manual');
       }
       if (key.return) {
         continueFromSource();
@@ -896,6 +950,8 @@ export function TuiApp({
     }));
   }, [registeredModels]);
 
+  const registeredKeyboardEntries = useMemo(() => previewRegisteredEntries(registeredModels), [registeredModels]);
+
   const manageEntries = useMemo(() => {
     const search = manageSearch.toLowerCase();
     return registeredGroups.flatMap((group) => {
@@ -978,6 +1034,8 @@ export function TuiApp({
   }, [target, source, selectedModelIds, provider]);
 
   function chooseTarget(value: TargetId) {
+    setSourceFocus('source');
+    setRegisteredCursor(0);
     setTarget(value);
     setForm(defaultForm(value));
     setFieldIndex(0);
@@ -1121,6 +1179,13 @@ export function TuiApp({
     setStep('config');
   }
 
+  function openRegisteredManage() {
+    setManageSearch('');
+    setManageCursor(0);
+    setManageMessage(undefined);
+    setStep('manage');
+  }
+
   function requestDelete(deleteTarget: RegisteredDeleteTarget) {
     setPendingDelete(deleteTarget);
     setManageMessage(undefined);
@@ -1257,12 +1322,9 @@ export function TuiApp({
         <RegisteredModelsSummary
           models={registeredModels}
           error={registeredError}
-          onManage={() => {
-            setManageSearch('');
-            setManageCursor(0);
-            setManageMessage(undefined);
-            setStep('manage');
-          }}
+          keyboardActive={sourceFocus === 'registered'}
+          cursor={registeredCursor}
+          onManage={openRegisteredManage}
           onDelete={requestDelete}
         />
         <Panel title="Configuration source" aside={<Text color={theme.faint}>step 1 / 4</Text>}>
@@ -1271,10 +1333,10 @@ export function TuiApp({
             choices={['manual', 'models.dev']}
             labels={['Manual configuration', 'models.dev catalog']}
             value={source}
-            active
+            active={sourceFocus === 'source'}
           />
         </Box>
-        <MouseArea id="source-manual" active={source === 'manual'} onSelect={() => setSource('manual')}>
+        <MouseArea id="source-manual" active={sourceFocus === 'source' && source === 'manual'} onSelect={() => { setSource('manual'); setSourceFocus('source'); }}>
           <Box flexDirection="row">
             <Text color={source === 'manual' ? theme.accent : theme.faint} bold>{source === 'manual' ? '▸' : ' '}</Text>
             <Text> </Text>
@@ -1282,7 +1344,7 @@ export function TuiApp({
           </Box>
           <Text color={theme.faint}>Bring your own endpoint, protocol and credentials.</Text>
         </MouseArea>
-        <MouseArea id="source-models-dev" active={source === 'models.dev'} onSelect={() => setSource('models.dev')}>
+        <MouseArea id="source-models-dev" active={sourceFocus === 'source' && source === 'models.dev'} onSelect={() => { setSource('models.dev'); setSourceFocus('source'); }}>
           <Box flexDirection="row">
             <Text color={source === 'models.dev' ? theme.accent : theme.faint} bold>{source === 'models.dev' ? '▸' : ' '}</Text>
             <Text> </Text>
@@ -1291,14 +1353,14 @@ export function TuiApp({
           <Text color={theme.faint}>Pick providers and coding models from the public catalog.</Text>
         </MouseArea>
         <Box marginTop={1}>
-          <MouseArea id="source-continue" active onSelect={continueFromSource}>
+          <MouseArea id="source-continue" active={sourceFocus === 'source'} onSelect={continueFromSource}>
             <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
               <Text color={theme.accent} bold>▸ {source === 'models.dev' ? 'Browse models.dev' : 'Configure manually'}</Text>
               <Text color={theme.faint}>enter</Text>
             </Box>
           </MouseArea>
         </Box>
-        <Box marginTop={1}><Text color={theme.faint}><KeyHint>←/→</KeyHint> source · <KeyHint>m</KeyHint> manage registered models</Text></Box>
+        <Box marginTop={1}><Text color={theme.faint}><KeyHint>↑/↓</KeyHint> source · <KeyHint>←/→</KeyHint> CLI · <KeyHint>tab</KeyHint> focus · <KeyHint>m</KeyHint> manage</Text></Box>
         </Panel>
       </>
     );
@@ -1712,7 +1774,7 @@ export function TuiApp({
                   {sidebarActive
                     ? step === 'done'
                       ? <><KeyHint>↑/↓</KeyHint> choose action · <KeyHint>enter</KeyHint> run</>
-                      : <><KeyHint>↑/↓</KeyHint> switch CLI</>
+                      : <><KeyHint>←/→</KeyHint> switch CLI</>
                     : <><KeyHint>esc</KeyHint> back to switch CLI</>}
                 </Text>
               </Box>

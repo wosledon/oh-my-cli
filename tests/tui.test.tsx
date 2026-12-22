@@ -42,15 +42,36 @@ test('TUI detects local CLIs and navigates to manual configuration', async () =>
     assert.match(lastFrame() ?? '', /LOCAL CLIS/);
     assert.match(lastFrame() ?? '', /GitHub Copilot/);
     assert.match(lastFrame() ?? '', /Qwen Code/);
-    assert.match(lastFrame() ?? '', /Configuration source/);
+    assert.match(lastFrame() ?? '', /Configuration\s+source/);
     assert.match(lastFrame() ?? '', /Browse models\.dev/);
     assert.match(lastFrame() ?? '', /models\.dev catalog.*2\/2/);
-    stdin.write('\u001B[D');
+    stdin.write('1');
     await tick();
     stdin.write('\r');
     await tick();
     assert.match(lastFrame() ?? '', /Configure GitHub Copilot CLI model/);
     assert.match(lastFrame() ?? '', /Provider ID/);
+  } finally {
+    unmount();
+  }
+});
+
+test('TUI uses horizontal arrows for CLIs and vertical arrows for configuration source', async () => {
+  const { lastFrame, stdin, unmount } = render(<TuiApp options={{}} detector={detector} />);
+  try {
+    await tick();
+    assert.match(lastFrame() ?? '', /models\.dev \/ copilot/);
+    stdin.write('\u001B[C');
+    await tick();
+    assert.match(lastFrame() ?? '', /models\.dev \/ qwen/);
+    assert.match(lastFrame() ?? '', /Browse models\.dev/);
+    stdin.write('\u001B[B');
+    await tick();
+    assert.match(lastFrame() ?? '', /manual \/ qwen/);
+    assert.match(lastFrame() ?? '', /Configure manually/);
+    stdin.write('\u001B[D');
+    await tick();
+    assert.match(lastFrame() ?? '', /manual \/ copilot/);
   } finally {
     unmount();
   }
@@ -122,7 +143,7 @@ test('TUI supports selecting and applying multiple models', async () => {
     assert.match(written, /beta/);
     stdin.write('\r');
     await tick();
-    assert.match(lastFrame() ?? '', /Configuration source/);
+    assert.match(lastFrame() ?? '', /Configuration\s+source/);
     assert.match(lastFrame() ?? '', /models\.dev \/ qwen/);
   } finally {
     unmount();
@@ -223,7 +244,7 @@ test('TUI keeps an existing provider credential when adding another model', asyn
     await tick();
     stdin.write('\r');
     await tick();
-    assert.match(lastFrame() ?? '', /Configuration source/);
+    assert.match(lastFrame() ?? '', /Configuration\s+source/);
     assert.match(lastFrame() ?? '', /models\.dev \/ copilot/);
     const saved = JSON.parse(fs.readFileSync(config, 'utf8')) as {
       providers: Array<{ apiKey?: string }>;
@@ -256,7 +277,7 @@ test('TUI locks sidebar switching until returning to the source page', async () 
     assert.match(lastFrame() ?? '', /Choose provider/);
     stdin.write('\u001B');
     await tick();
-    assert.match(lastFrame() ?? '', /Configuration source/);
+    assert.match(lastFrame() ?? '', /Configuration\s+source/);
     assert.match(lastFrame() ?? '', /switch CLI/);
   } finally {
     unmount();
@@ -267,7 +288,7 @@ test('TUI validates required model ID before review', async () => {
   const { lastFrame, stdin, unmount } = render(<TuiApp options={{}} detector={detector} />);
   try {
     await tick();
-    stdin.write('\u001B[D');
+    stdin.write('1');
     await tick();
     stdin.write('\r');
     await tick();
@@ -283,7 +304,7 @@ test('TUI keeps advanced fields collapsed until navigation reaches the end', asy
   const { lastFrame, stdin, unmount } = render(<TuiApp options={{}} detector={detector} />);
   try {
     await tick();
-    stdin.write('\u001B[D');
+    stdin.write('1');
     await tick();
     stdin.write('\r');
     await tick();
@@ -299,7 +320,7 @@ test('TUI keeps advanced fields collapsed until navigation reaches the end', asy
   }
 });
 
-test('TUI lists registered models and deletes a selected model', async () => {
+test('TUI focuses registered models with the keyboard and deletes a selected model', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oh-my-cli-tui-delete-model-'));
   const config = path.join(directory, 'providers.json');
   fs.writeFileSync(config, JSON.stringify({
@@ -324,9 +345,9 @@ test('TUI lists registered models and deletes a selected model', async () => {
     assert.match(lastFrame() ?? '', /old-model/);
     assert.match(lastFrame() ?? '', /keep-model/);
 
-    stdin.write('m');
+    stdin.write('\t');
     await tick();
-    assert.match(lastFrame() ?? '', /Registered models · Copilot/);
+    assert.match(lastFrame() ?? '', /▸ Alpha Provider/);
     stdin.write('\u001B[B');
     await tick();
     stdin.write('\r');
