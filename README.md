@@ -110,6 +110,7 @@ TUI 会占满整个终端，并进入 alternate screen，采用左右分栏：
 ## 命令
 
 ```text
+omc update [--check] [--json]
 omc doctor [--json]
 omc providers [--search <text>] [--limit <count>] [--json]
 omc models <provider> [--search <text>] [--tool-call-only] [--limit <count>] [--json]
@@ -119,6 +120,17 @@ omc remove --target <copilot|qwen|codex|kimi|pi|step|claude> --provider <name> -
 ```
 
 `add` 和 `remove` 都支持 `--dry-run`。建议首次使用时先预览，再正式写入。
+
+## 更新
+
+检查并更新到最新 Release：
+
+```powershell
+omc update --check
+omc update
+```
+
+独立二进制安装会下载对应平台和架构的 Release，校验 SHA256 后替换当前可执行文件；npm 安装会执行 `npm install --global oh-my-cli@latest` 对应的指定版本更新。已经是最新版本时不会重复安装。脚本方式运行 `omc update --json` 可获取 `currentVersion`、`targetVersion`、`updateAvailable` 和 `updated` 等机器可读结果。
 
 ## 从 models.dev 添加
 

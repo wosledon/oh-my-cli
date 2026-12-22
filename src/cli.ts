@@ -11,6 +11,7 @@ import { qwenSettingsPath } from './paths.js';
 import { TARGET_ADAPTERS, type TargetOptions } from './registry.js';
 import { targetMetadata } from './targets.js';
 import { runTui } from './tui.js';
+import { runUpdate } from './update.js';
 import type { AddModelInput, ChangePlan, ConfiguredModel, Protocol, TargetId } from './types.js';
 import {
   credentialLabel,
@@ -441,6 +442,28 @@ function modelsCommand(): void {
     });
 }
 
+function updateCommand(): void {
+  program
+    .command('update')
+    .description('Update oh-my-cli to the latest release')
+    .option('--check', 'Check for a newer release without installing it')
+    .option('--json', 'Print machine-readable JSON')
+    .action(async (options) => {
+      const result = await runUpdate(packageJson.version, { check: Boolean(options.check) });
+      if (options.json) {
+        emitJson({ ok: true, data: result });
+        return;
+      }
+      if (!result.updateAvailable) {
+        process.stdout.write(`oh-my-cli ${result.currentVersion} is up to date.\n`);
+      } else if (options.check) {
+        process.stdout.write(`Update available: ${result.currentVersion} -> ${result.targetVersion}\nRun: omc update\n`);
+      } else {
+        process.stdout.write(`Updated oh-my-cli: ${result.currentVersion} -> ${result.targetVersion}\n`);
+      }
+    });
+}
+
 const program = new Command();
 program
   .name('omc')
@@ -473,6 +496,7 @@ listCommand();
 removeCommand();
 providersCommand();
 modelsCommand();
+updateCommand();
 
 if (process.argv.length <= 2) {
   process.argv.push('tui');

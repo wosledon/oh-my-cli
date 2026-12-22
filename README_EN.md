@@ -110,6 +110,7 @@ Environment-variable credentials are preferred. The TUI never prints a pasted ke
 ## Commands
 
 ```text
+omc update [--check] [--json]
 omc doctor [--json]
 omc providers [--search <text>] [--limit <count>] [--json]
 omc models <provider> [--search <text>] [--tool-call-only] [--limit <count>] [--json]
@@ -119,6 +120,17 @@ omc remove --target <copilot|qwen|codex|kimi|pi|step|claude> --provider <name> -
 ```
 
 Both `add` and `remove` support `--dry-run`.
+
+## Update
+
+Check for and install the latest release:
+
+```powershell
+omc update --check
+omc update
+```
+
+Standalone binary installations download the matching platform and architecture release, verify its SHA256 checksum, and replace the current executable. npm installations update the global `oh-my-cli` package to the release version. If the latest version is already installed, nothing is changed. Use `omc update --json` for machine-readable `currentVersion`, `targetVersion`, `updateAvailable`, and `updated` fields.
 
 ## Add from models.dev
 
