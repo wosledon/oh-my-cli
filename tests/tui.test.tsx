@@ -44,12 +44,13 @@ test('TUI detects local CLIs and navigates to manual configuration', async () =>
     assert.match(lastFrame() ?? '', /Qwen Code/);
     assert.match(lastFrame() ?? '', /Configuration\s+source/);
     assert.match(lastFrame() ?? '', /Browse models\.dev/);
-    assert.match(lastFrame() ?? '', /models\.dev catalog.*2\/2/);
+    assert.match(lastFrame() ?? '', /models\.dev catalog/);
     stdin.write('1');
     await tick();
     stdin.write('\r');
     await tick();
     assert.match(lastFrame() ?? '', /Configure GitHub Copilot CLI model/);
+    assert.match(lastFrame() ?? '', /step 2 \/ 3/);
     assert.match(lastFrame() ?? '', /Provider ID/);
   } finally {
     unmount();
@@ -395,8 +396,6 @@ test('TUI can cancel and then confirm provider deletion', async () => {
     await tick();
     assert.match(lastFrame() ?? '', /Delete provider alpha and 2 models\?/);
 
-    stdin.write('\u001B[B');
-    await tick();
     stdin.write('\r');
     await tick();
     assert.match(lastFrame() ?? '', /Registered models · Copilot/);
@@ -414,6 +413,56 @@ test('TUI can cancel and then confirm provider deletion', async () => {
     };
     assert.deepEqual(saved.providers, []);
     assert.deepEqual(saved.models, []);
+  } finally {
+    unmount();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('TUI allows replacing an existing provider credential', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oh-my-cli-tui-replace-credential-'));
+  const config = path.join(directory, 'providers.json');
+  fs.writeFileSync(config, JSON.stringify({
+    providers: [{ name: 'test', type: 'openai', baseUrl: 'https://api.test/v1', apiKey: 'existing-secret' }],
+    models: [{ id: 'old-model', provider: 'test' }],
+  }), 'utf8');
+  const catalog = {
+    url: 'test',
+    providers: [{
+      id: 'test',
+      name: 'Test Provider',
+      env: ['TEST_KEY'],
+      api: 'https://api.test/v1',
+      models: { alpha: { id: 'alpha', name: 'Alpha Model', tool_call: true } },
+    }],
+  };
+  const { lastFrame, stdin, unmount } = render(
+    <TuiApp options={{ copilotConfig: config }} detector={detector} catalogLoader={async () => catalog} />,
+  );
+  try {
+    await tick();
+    stdin.write('\r');
+    await tick();
+    stdin.write('\r');
+    await tick();
+    stdin.write('\r');
+    await tick();
+    assert.match(lastFrame() ?? '', /existing key \(unchanged\)/);
+    stdin.write('replacement-key');
+    await tick();
+    stdin.write('\u0013');
+    await tick();
+    assert.match(lastFrame() ?? '', /inline secret/);
+    stdin.write('\r');
+    await tick();
+    await tick();
+    assert.match(lastFrame() ?? '', /Models written/);
+    const saved = JSON.parse(fs.readFileSync(config, 'utf8')) as {
+      providers: Array<{ apiKey?: string }>;
+      models: Array<{ id: string }>;
+    };
+    assert.equal(saved.providers[0]?.apiKey, 'replacement-key');
+    assert.equal(saved.models.some((model) => model.id === 'alpha'), true);
   } finally {
     unmount();
     fs.rmSync(directory, { recursive: true, force: true });

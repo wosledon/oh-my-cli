@@ -51,6 +51,7 @@ export function TuiApp({
   const { columns, rows } = useWindowSize();
   const mouseRegistry = useRef(new Map<string, MouseAreaMetrics>());
   const wheelScroll = useRef<((delta: number) => void) | null>(null);
+  const suppressTextChange = useRef(false);
   const [step, setStep] = useState<Step>('welcome');
   const [target, setTarget] = useState<TargetId>('copilot');
   const [detectedTargets, setDetectedTargets] = useState<TargetStatus[]>([]);
@@ -126,7 +127,11 @@ export function TuiApp({
   }, [detecting, target, loadRegisteredModels]);
 
   useEffect(() => {
-    setActionCursor(0);
+    setActionCursor(step === 'delete-confirm' ? 1 : 0);
+  }, [step]);
+
+  useEffect(() => {
+    if (step !== 'config') suppressTextChange.current = false;
   }, [step]);
 
   useEffect(() => {
@@ -155,6 +160,10 @@ export function TuiApp({
 
   useInput((input, key) => {
     if (key.ctrl && input === 'c') {
+      exit();
+      return;
+    }
+    if ((step === 'welcome' || step === 'source') && input === 'q') {
       exit();
       return;
     }
@@ -286,6 +295,7 @@ export function TuiApp({
         return;
       }
       if (key.ctrl && input === 's') {
+        suppressTextChange.current = true;
         openReview();
         return;
       }
@@ -512,7 +522,11 @@ export function TuiApp({
       const nextIndex = currentIndex < 0
         ? direction > 0 ? 0 : choices.length - 1
         : (currentIndex + direction + choices.length) % choices.length;
-      return { ...current, [field.key]: choices[nextIndex] };
+      return {
+        ...current,
+        [field.key]: choices[nextIndex],
+        ...(field.key === 'credentialMode' ? { keepExistingCredential: false } : {}),
+      };
     });
   }
 
@@ -687,6 +701,9 @@ export function TuiApp({
   }
 
   let content: React.ReactNode;
+  const totalSteps = source === 'manual' ? 3 : 4;
+  const configStep = source === 'manual' ? 2 : 3;
+  const reviewStep = source === 'manual' ? 3 : 4;
 
   if (step === 'welcome') {
     content = (
@@ -702,6 +719,7 @@ export function TuiApp({
       </Panel>
     );
   } else if (step === 'source') {
+    const hasRegistered = registeredKeyboardEntries.length > 0;
     content = (
       <>
         <RegisteredModelsSummary
@@ -712,15 +730,7 @@ export function TuiApp({
           onManage={openRegisteredManage}
           onDelete={requestDelete}
         />
-        <Panel title="Configuration source" aside={<Text color={theme.faint}>step 1 / 4</Text>}>
-        <Box marginBottom={1}>
-          <HorizontalChoice
-            choices={['manual', 'models.dev']}
-            labels={['Manual configuration', 'models.dev catalog']}
-            value={source}
-            active={sourceFocus === 'source'}
-          />
-        </Box>
+        <Panel title="Configuration source" aside={<Text color={theme.faint}>step 1 / {totalSteps}</Text>}>
         <MouseArea id="source-manual" active={sourceFocus === 'source' && source === 'manual'} onSelect={() => { setSource('manual'); setSourceFocus('source'); }}>
           <Box flexDirection="row">
             <Text color={source === 'manual' ? theme.accent : theme.faint} bold>{source === 'manual' ? '▸' : ' '}</Text>
@@ -740,12 +750,18 @@ export function TuiApp({
         <Box marginTop={1}>
           <MouseArea id="source-continue" active={sourceFocus === 'source'} onSelect={continueFromSource}>
             <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
-              <Text color={theme.accent} bold>▸ {source === 'models.dev' ? 'Browse models.dev' : 'Configure manually'}</Text>
+              <Text color={theme.accent} bold>{sourceFocus === 'source' ? '▸' : ' '} {source === 'models.dev' ? 'Browse models.dev' : 'Configure manually'}</Text>
               <Text color={theme.faint}>enter</Text>
             </Box>
           </MouseArea>
         </Box>
-        <Box marginTop={1}><Text color={theme.faint}><KeyHint>↑/↓</KeyHint> source · <KeyHint>←/→</KeyHint> CLI · <KeyHint>tab</KeyHint> focus · <KeyHint>m</KeyHint> manage</Text></Box>
+        <Box marginTop={1}>
+          <Text color={theme.faint}>
+            {sourceFocus === 'source'
+              ? <><KeyHint>↑/↓</KeyHint> source · <KeyHint>←/→</KeyHint> CLI{hasRegistered ? <> · <KeyHint>tab</KeyHint> registered</> : null} · <KeyHint>enter</KeyHint> continue</>
+              : <><KeyHint>↑/↓</KeyHint> registered · <KeyHint>enter</KeyHint> delete · <KeyHint>←/→</KeyHint> CLI · <KeyHint>tab</KeyHint> back</>}
+          </Text>
+        </Box>
         </Panel>
       </>
     );
@@ -804,13 +820,13 @@ export function TuiApp({
             onSelect={() => { if (!working) void confirmDelete(); }}
           >
             <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
-              <Text color={theme.red} bold>▸ Delete permanently</Text>
+              <Text color={theme.red} bold>{actionCursor === 0 ? '▸' : ' '} Delete permanently</Text>
               <Text color={theme.faint}>y / enter</Text>
             </Box>
           </MouseArea>
           <MouseArea id="delete-cancel" compact active={actionCursor === 1} onSelect={() => { if (!working) { setPendingDelete(undefined); setStep('manage'); } }}>
             <Box paddingX={1} justifyContent="space-between">
-              <Text color={theme.muted}>Cancel</Text>
+              <Text color={theme.muted}>{actionCursor === 1 ? '▸' : ' '} Cancel</Text>
               <Text color={theme.faint}>n / esc</Text>
             </Box>
           </MouseArea>
@@ -843,7 +859,7 @@ export function TuiApp({
     content = (
       <SearchPicker
         title={`Choose model · ${provider?.name ?? ''}`}
-        aside={<Text color={selectedModelIds.length > 0 ? theme.accent : theme.faint}>{selectedModelIds.length} selected</Text>}
+        aside={<Text color={selectedModelIds.length > 0 ? theme.accent : theme.faint}>step 2 / 4 · {selectedModelIds.length} selected</Text>}
         items={modelItems}
         search={modelSearch}
         setSearch={setModelSearch}
@@ -867,7 +883,7 @@ export function TuiApp({
     content = field ? (
       <Panel
         title={`Configure ${targetMetadata(target).label} model`}
-        aside={<Text color={theme.faint}>step 3 / 4 · {source === 'models.dev' ? 'shared settings' : 'manual settings'}</Text>}
+        aside={<Text color={theme.faint}>step {configStep} / {totalSteps} · {source === 'models.dev' ? 'shared settings' : 'manual settings'}</Text>}
       >
         {fields.map((item, index) => {
           const active = index === fieldIndex;
@@ -914,7 +930,19 @@ export function TuiApp({
                     value={String(value)}
                     mask={isCredentialValue && form.credentialMode === 'inline' ? '•' : undefined}
                     focus
-                    onChange={(next: string) => setForm((current) => ({ ...current, [inputKey]: next }))}
+                    onChange={(next: string) => {
+                      if (suppressTextChange.current) {
+                        suppressTextChange.current = false;
+                        return;
+                      }
+                      setForm((current) => ({
+                        ...current,
+                        [inputKey]: next,
+                        ...(isCredentialValue && next !== String(current[inputKey]) && current.keepExistingCredential
+                          ? { keepExistingCredential: false }
+                          : {}),
+                      }));
+                    }}
                   />
                 ) : (
                   <Text color={value ? theme.text : theme.faint}>{value || placeholder}</Text>
@@ -922,7 +950,7 @@ export function TuiApp({
               </Box>
               {isCredentialValue && form.credentialMode === 'env' ? (
                 <>
-                  <Text color={theme.faint}>   {form.keepExistingCredential ? 'Existing credential will be kept unchanged.' : 'The key itself is not written to config.'}</Text>
+                  <Text color={theme.faint}>   {form.keepExistingCredential ? 'Existing credential will be kept unchanged. Edit the value to replace it.' : 'The key itself is not written to config.'}</Text>
                   {form.credentialValue.trim() ? (
                     <Text color={process.env[form.credentialValue.trim()] ? theme.green : theme.yellow}>
                       {'   '}{process.env[form.credentialValue.trim()] ? '✓ Environment variable is set' : `⚠ Environment variable ${form.credentialValue.trim()} is not set in this shell`}
@@ -932,7 +960,7 @@ export function TuiApp({
               ) : null}
               {isCredentialValue && form.credentialMode === 'inline' ? (
                 <Text color={form.keepExistingCredential ? theme.faint : theme.yellow}>
-                  {'   '}{form.keepExistingCredential ? 'Existing credential will be kept unchanged.' : 'The pasted key is stored in plain text in config.'}
+                  {'   '}{form.keepExistingCredential ? 'Existing credential will be kept unchanged. Type a key to replace it.' : 'The pasted key is stored in plain text in config.'}
                 </Text>
               ) : null}
               {isCredentialValue && form.credentialMode === 'none' ? (
@@ -985,7 +1013,7 @@ export function TuiApp({
     content = (
       <Panel
         title={models && models.length > 1 ? `Review ${models.length} models` : 'Review changes'}
-        aside={<Text color={theme.faint}>step 4 / 4</Text>}
+        aside={<Text color={theme.faint}>step {reviewStep} / {totalSteps}</Text>}
       >
         <Box flexDirection="column">
           <SummaryRow label="Provider" value={form.provider} />
@@ -1014,7 +1042,7 @@ export function TuiApp({
             }}
           >
             <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
-              <Text color={theme.accent} bold>▸ Apply {models && models.length > 1 ? `${models.length} models` : 'model'}</Text>
+              <Text color={theme.accent} bold>{actionCursor === 0 ? '▸' : ' '} Apply {models && models.length > 1 ? `${models.length} models` : 'model'}</Text>
               <Text color={theme.faint}>enter</Text>
             </Box>
           </MouseArea>
@@ -1022,7 +1050,7 @@ export function TuiApp({
         <Box marginTop={1}>
           <MouseArea id="review-edit" compact active={actionCursor === 1} onSelect={editConfiguration}>
             <Box paddingX={1} justifyContent="space-between">
-              <Text color={theme.muted}>← Edit settings</Text>
+              <Text color={theme.muted}>{actionCursor === 1 ? '▸' : ' '} ← Edit settings</Text>
               <Text color={theme.faint}>e / esc</Text>
             </Box>
           </MouseArea>
@@ -1032,6 +1060,7 @@ export function TuiApp({
   } else if (step === 'done') {
     const candidate = nextTarget();
     const canSwitchTarget = Boolean(candidate && candidate !== target);
+    const quitCursor = canSwitchTarget ? 2 : 1;
     const primaryLabel = canSwitchTarget
       ? `Configure another CLI · ${targetMetadata(candidate!).shortLabel}`
       : 'Add another model';
@@ -1042,21 +1071,21 @@ export function TuiApp({
         <Box marginTop={2} flexDirection="column">
           <MouseArea id="done-continue" active={actionCursor === 0} onSelect={() => continueAfterSuccess(true)}>
             <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
-              <Text color={theme.accent} bold>▸ {primaryLabel}</Text>
+              <Text color={theme.accent} bold>{actionCursor === 0 ? '▸' : ' '} {primaryLabel}</Text>
               <Text color={theme.faint}>enter</Text>
             </Box>
           </MouseArea>
           {canSwitchTarget ? (
             <MouseArea id="done-current-cli" compact active={actionCursor === 1} onSelect={() => continueAfterSuccess(false)}>
               <Box paddingX={1} justifyContent="space-between">
-                <Text color={theme.muted}>Add another model to {targetMetadata(target).shortLabel}</Text>
+                <Text color={theme.muted}>{actionCursor === 1 ? '▸' : ' '} Add another model to {targetMetadata(target).shortLabel}</Text>
                 <Text color={theme.faint}>a / esc</Text>
               </Box>
             </MouseArea>
           ) : null}
-          <MouseArea id="done-quit" compact active={actionCursor === (canSwitchTarget ? 2 : 1)} onSelect={() => exit()}>
+          <MouseArea id="done-quit" compact active={actionCursor === quitCursor} onSelect={() => exit()}>
             <Box paddingX={1} justifyContent="space-between">
-              <Text color={theme.muted}>Quit</Text>
+              <Text color={theme.muted}>{actionCursor === quitCursor ? '▸' : ' '} Quit</Text>
               <Text color={theme.faint}>q</Text>
             </Box>
           </MouseArea>
@@ -1075,13 +1104,13 @@ export function TuiApp({
             onSelect={returnFromError}
           >
             <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
-              <Text color={theme.accent} bold>▸ {returnLabel}</Text>
+              <Text color={theme.accent} bold>{actionCursor === 0 ? '▸' : ' '} {returnLabel}</Text>
               <Text color={theme.faint}>enter / esc</Text>
             </Box>
           </MouseArea>
           <MouseArea id="error-quit" compact active={actionCursor === 1} onSelect={() => exit()}>
             <Box paddingX={1} justifyContent="space-between">
-              <Text color={theme.muted}>Quit</Text>
+              <Text color={theme.muted}>{actionCursor === 1 ? '▸' : ' '} Quit</Text>
               <Text color={theme.faint}>q</Text>
             </Box>
           </MouseArea>
@@ -1093,6 +1122,28 @@ export function TuiApp({
   const sidebarWidth = Math.min(46, Math.max(30, Math.floor(columns * 0.30)));
   const wideTerminal = columns >= 100;
   const sidebarActive = step === 'source' || step === 'welcome' || step === 'done';
+  let footerHints: React.ReactNode;
+  if (step === 'source') {
+    footerHints = <><KeyHint>↑/↓</KeyHint> source · <KeyHint>tab</KeyHint> registered · <KeyHint>←/→</KeyHint> CLI · <KeyHint>q</KeyHint> quit</>;
+  } else if (step === 'provider') {
+    footerHints = <><KeyHint>type</KeyHint> search · <KeyHint>↑/↓</KeyHint> move · <KeyHint>enter</KeyHint> select · <KeyHint>esc</KeyHint> back</>;
+  } else if (step === 'model') {
+    footerHints = <><KeyHint>space</KeyHint> select · <KeyHint>enter</KeyHint> confirm · <KeyHint>esc</KeyHint> back</>;
+  } else if (step === 'manage') {
+    footerHints = <><KeyHint>type</KeyHint> search · <KeyHint>enter</KeyHint> delete · <KeyHint>esc</KeyHint> back</>;
+  } else if (step === 'config') {
+    footerHints = <><KeyHint>tab</KeyHint> field · <KeyHint>←/→</KeyHint> choice · <KeyHint>enter</KeyHint> next · <KeyHint>ctrl+s</KeyHint> review · <KeyHint>esc</KeyHint> back</>;
+  } else if (step === 'review') {
+    footerHints = <><KeyHint>enter</KeyHint> apply · <KeyHint>e</KeyHint> edit · <KeyHint>esc</KeyHint> edit</>;
+  } else if (step === 'delete-confirm') {
+    footerHints = <><KeyHint>y</KeyHint> delete · <KeyHint>n</KeyHint>/<KeyHint>esc</KeyHint> cancel</>;
+  } else if (step === 'done') {
+    footerHints = <><KeyHint>↑/↓</KeyHint> action · <KeyHint>enter</KeyHint> run · <KeyHint>q</KeyHint> quit</>;
+  } else if (step === 'error') {
+    footerHints = <><KeyHint>enter</KeyHint> back · <KeyHint>q</KeyHint> quit</>;
+  } else {
+    footerHints = <><KeyHint>ctrl+c</KeyHint> quit</>;
+  }
   return (
     <MouseRegistryContext.Provider value={mouseRegistry}>
       <WheelContext.Provider value={wheelScroll}>
@@ -1183,10 +1234,7 @@ export function TuiApp({
               <Text color={theme.faint}>  {source} / {target}</Text>
             </Box>
             <Text color={theme.faint}>
-              <KeyHint>enter</KeyHint> next <Text> </Text>
-              {wideTerminal ? <><KeyHint>space</KeyHint> select <Text> </Text></> : null}
-              <KeyHint>esc</KeyHint> back <Text> </Text>
-              <KeyHint>ctrl+c</KeyHint> quit
+              {footerHints}
               {wideTerminal ? <Text> </Text> : null}
               {wideTerminal ? <Text color={theme.faint}>wheel to scroll</Text> : null}
             </Text>

@@ -72,7 +72,7 @@ The TUI fills the terminal and uses a two-column layout:
 - The left sidebar lists detected CLIs, installation status, config paths, and model counts.
 - Use `←/→` to switch CLIs on the source page. In deeper pages the sidebar is read-only; press `esc` to return before switching.
 - The right pane is the current CLI's workspace. The first installed CLI is selected automatically.
-- The source page lists providers and models already registered for the current CLI. Press `tab` to focus the list, use `↑/↓` to choose an entry and `enter` to delete it. Press `m` or click Manage to search and delete a model or an entire provider after confirmation.
+- The source page lists providers and models already registered for the current CLI. Press `tab` to focus the list, use `↑/↓` to choose an entry and `enter` to delete it. Press `m` or click Manage to search and delete a model or an entire provider after confirmation. The delete confirmation focuses `Cancel` by default; press `y` or select `Delete permanently` and press `enter` to confirm.
 - Mouse input is supported throughout: every step has explicit Continue and Back actions, and you can click CLIs, sources, registered models, search results, and form fields. A selected model set has a Continue button, enum fields cycle on click, and advanced options can be expanded or collapsed directly.
 - The workspace is height-constrained. Use the mouse wheel or `PageUp` / `PageDown` when content overflows.
 
@@ -81,7 +81,7 @@ The TUI fills the terminal and uses a two-column layout:
 1. Choose a source: models.dev or manual configuration.
 2. For models.dev, search for a provider and select one or more models.
 3. Press `space` to toggle model selection and `enter` to confirm.
-4. Configure credentials. Existing credentials are reused automatically. New providers can use an environment variable, a pasted API key, or no authentication.
+4. Configure credentials. Existing credentials are reused automatically; change the credential source or type a new value to replace them. New providers can use an environment variable, a pasted API key, or no authentication.
 5. Review the changes and press `enter` or click Apply.
 6. After a successful write, the TUI stays open: press `enter` to move to the next installed CLI, `a` / `esc` to return to the current CLI and keep adding models, or `q` to quit.
 7. For manual configuration, edit the compact form. Advanced options are collapsed by default.
@@ -99,13 +99,15 @@ The TUI fills the terminal and uses a two-column layout:
 | `enter` | Select or continue |
 | `a` | Add another model to the current CLI from the success page |
 | `esc` | Return to the current CLI from the success page; otherwise go back |
-| `q` | Quit from the success page |
+| `q` | Quit from the source, success, or error page |
 | `ctrl+s` | Validate the form and open review |
 | `e` | Edit settings from the review page |
 | `PageUp` / `PageDown` | Scroll the workspace |
 | `ctrl+c` | Exit |
 
 Environment-variable credentials are preferred. The TUI never prints a pasted key; inline keys are masked.
+
+The footer shows only the shortcuts available on the current page. Pressing `ctrl+s` in a text field no longer inserts an `s` into the value.
 
 ## Commands
 
