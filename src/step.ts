@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { fail } from './errors.js';
 import { stepConfigPath, stepModelsPath } from './paths.js';
 import type { AddModelInput, ChangePlan, ConfiguredModel, FileChange } from './types.js';
-import { readTomlFile, setTopLevelToml } from './toml.js';
+import { readTomlFile, removeTopLevelToml, setTopLevelToml } from './toml.js';
 import { isRecord, readJsonFile, slugify, validateHttpUrl } from './util.js';
 
 function stepApi(protocol: string): string {
@@ -14,6 +14,10 @@ function stepApi(protocol: string): string {
 
 function providerId(input: AddModelInput): string {
   return slugify(input.provider);
+}
+
+function hasCredential(provider: Record<string, unknown>): boolean {
+  return typeof provider.apiKey === 'string' && provider.apiKey.length > 0 && provider.apiKey !== 'none';
 }
 
 export function listStepModels(filePath = stepModelsPath()): ConfiguredModel[] {
@@ -37,7 +41,11 @@ export function listStepModels(filePath = stepModelsPath()): ConfiguredModel[] {
         outputLimit: typeof model.maxTokens === 'number' ? model.maxTokens : undefined,
         vision: Array.isArray(model.input) && model.input.includes('image'),
         tools: true,
-        credential: typeof value.apiKey === 'string' && value.apiKey.startsWith('$') ? 'env' : value.apiKey ? 'inline' : 'none',
+        credential: typeof value.apiKey === 'string' && value.apiKey.startsWith('$')
+          ? 'env'
+          : typeof value.apiKey === 'string' && value.apiKey && value.apiKey !== 'none'
+            ? 'inline'
+            : 'none',
         credentialEnv: typeof value.apiKey === 'string' && value.apiKey.startsWith('$') ? value.apiKey.slice(1) : undefined,
         reasoning: model.reasoning === true,
         reasoningEfforts: Object.keys(thinking).filter((key) => typeof thinking[key] === 'string'),
@@ -52,9 +60,11 @@ export function addStepModel(input: AddModelInput, filePath = stepModelsPath(), 
   const providers = isRecord(raw.providers) ? { ...raw.providers } : {};
   const existing = isRecord(providers[id]) ? providers[id] as Record<string, unknown> : {};
   const models = Array.isArray(existing.models) ? existing.models : [];
+  const existingModel = models.find((entry) => isRecord(entry) && entry.id === input.model);
   const thinkingLevelMap: Record<string, string | null> = {};
   for (const effort of input.reasoningEfforts ?? []) thinkingLevelMap[effort] = effort;
   const model: Record<string, unknown> = {
+    ...(isRecord(existingModel) ? existingModel : {}),
     id: input.model,
     ...(input.displayName ? { name: input.displayName } : {}),
     reasoning: Boolean(input.reasoning),
@@ -68,11 +78,18 @@ export function addStepModel(input: AddModelInput, filePath = stepModelsPath(), 
     ...(input.providerDisplayName ? { name: input.providerDisplayName } : {}),
     baseUrl: validateHttpUrl(input.baseUrl),
     api: stepApi(input.protocol),
-    apiKey: input.credential.kind === 'env' && input.credential.envName
-      ? `$${input.credential.envName}`
-      : input.credential.kind === 'inline' ? input.credential.value ?? '' : 'none',
     models: [...models.filter((entry) => !(isRecord(entry) && entry.id === input.model)), model],
   };
+  const shouldApplyCredential = input.credential.explicit || (!hasCredential(existing) && input.credential.kind !== 'none');
+  if (shouldApplyCredential) {
+    if (input.credential.kind === 'env' && input.credential.envName) {
+      provider.apiKey = `$${input.credential.envName}`;
+    } else if (input.credential.kind === 'inline') {
+      provider.apiKey = input.credential.value ?? '';
+    } else {
+      delete provider.apiKey;
+    }
+  }
   providers[id] = provider;
   const changes: FileChange[] = [{ kind: 'json', path: filePath, after: { ...raw, providers } }];
   if (input.setDefault) {
@@ -105,7 +122,7 @@ export function removeStepModel(
   const configPath = configFile;
   if (fs.existsSync(configPath)) {
     const { raw: configRaw, data } = readTomlFile(configPath);
-    if (data.model === model) changes.push({ kind: 'text', path: configPath, after: setTopLevelToml(configRaw, 'model', '') });
+    if (data.model === model) changes.push({ kind: 'text', path: configPath, after: removeTopLevelToml(configRaw, 'model') });
   }
   return { target: 'step', action: 'remove', changes, selector: `${id}/${model}`, warnings: [] };
 }

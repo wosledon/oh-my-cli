@@ -15,6 +15,10 @@ function providerId(input: AddModelInput): string {
   return slugify(input.provider);
 }
 
+function hasCredential(provider: Record<string, unknown>): boolean {
+  return typeof provider.apiKey === 'string' && provider.apiKey.length > 0 && provider.apiKey !== 'none';
+}
+
 export function listPiModels(filePath = piModelsPath()): ConfiguredModel[] {
   const raw = readJsonFile(filePath, { createMissing: true });
   const providers = isRecord(raw.providers) ? raw.providers : {};
@@ -36,7 +40,11 @@ export function listPiModels(filePath = piModelsPath()): ConfiguredModel[] {
         outputLimit: typeof model.maxTokens === 'number' ? model.maxTokens : undefined,
         vision: Array.isArray(model.input) && model.input.includes('image'),
         tools: true,
-        credential: typeof value.apiKey === 'string' && value.apiKey.startsWith('$') ? 'env' : value.apiKey ? 'inline' : 'none',
+        credential: typeof value.apiKey === 'string' && value.apiKey.startsWith('$')
+          ? 'env'
+          : typeof value.apiKey === 'string' && value.apiKey && value.apiKey !== 'none'
+            ? 'inline'
+            : 'none',
         credentialEnv: typeof value.apiKey === 'string' && value.apiKey.startsWith('$') ? value.apiKey.slice(1) : undefined,
         reasoning: model.reasoning === true,
         reasoningEfforts: Object.keys(thinking).filter((key) => typeof thinking[key] === 'string'),
@@ -51,9 +59,11 @@ export function addPiModel(input: AddModelInput, filePath = piModelsPath(), sett
   const providers = isRecord(raw.providers) ? { ...raw.providers } : {};
   const existing = isRecord(providers[id]) ? providers[id] as Record<string, unknown> : {};
   const models = Array.isArray(existing.models) ? existing.models : [];
+  const existingModel = models.find((entry) => isRecord(entry) && entry.id === input.model);
   const thinkingLevelMap: Record<string, string | null> = {};
   for (const effort of input.reasoningEfforts ?? []) thinkingLevelMap[effort] = effort;
   const model: Record<string, unknown> = {
+    ...(isRecord(existingModel) ? existingModel : {}),
     id: input.model,
     ...(input.displayName ? { name: input.displayName } : {}),
     reasoning: Boolean(input.reasoning),
@@ -67,11 +77,18 @@ export function addPiModel(input: AddModelInput, filePath = piModelsPath(), sett
     ...(input.providerDisplayName ? { name: input.providerDisplayName } : {}),
     baseUrl: input.baseUrl,
     api: piApi(input.protocol),
-    apiKey: input.credential.kind === 'env' && input.credential.envName
-      ? `$${input.credential.envName}`
-      : input.credential.kind === 'inline' ? input.credential.value ?? '' : 'none',
     models: [...models.filter((entry) => !(isRecord(entry) && entry.id === input.model)), model],
   };
+  const shouldApplyCredential = input.credential.explicit || (!hasCredential(existing) && input.credential.kind !== 'none');
+  if (shouldApplyCredential) {
+    if (input.credential.kind === 'env' && input.credential.envName) {
+      provider.apiKey = `$${input.credential.envName}`;
+    } else if (input.credential.kind === 'inline') {
+      provider.apiKey = input.credential.value ?? '';
+    } else {
+      delete provider.apiKey;
+    }
+  }
   providers[id] = provider;
   const changes: FileChange[] = [{
     kind: 'json',

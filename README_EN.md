@@ -112,9 +112,9 @@ Environment-variable credentials are preferred. The TUI never prints a pasted ke
 ```text
 omc update [--check] [--json]
 omc doctor [--json]
-omc providers [--search <text>] [--limit <count>] [--json]
-omc models <provider> [--search <text>] [--tool-call-only] [--limit <count>] [--json]
-omc add --target <copilot|qwen|codex|kimi|pi|step|claude> --source <models.dev|manual> ... [--reasoning-effort <low|medium|high|xhigh|max>]
+omc providers [--search <text>] [--limit <count>] [--refresh] [--json]
+omc models <provider> [--search <text>] [--tool-call-only] [--limit <count>] [--refresh] [--json]
+omc add --target <copilot|qwen|codex|kimi|pi|step|claude> --source <models.dev|manual> ... [--reasoning-effort <low|medium|high|xhigh|max>] [--refresh]
 omc list --target <copilot|qwen|codex|kimi|pi|step|claude> [--json]
 omc remove --target <copilot|qwen|codex|kimi|pi|step|claude> --provider <name> --model <id> [--remove-provider] [--dry-run] [--json]
 ```
@@ -131,6 +131,8 @@ omc update
 ```
 
 Standalone binary installations download the matching platform and architecture release, verify its SHA256 checksum, and replace the current executable. npm installations update the global `oh-my-cli` package to the release version. If the latest version is already installed, nothing is changed. Use `omc update --json` for machine-readable `currentVersion`, `targetVersion`, `updateAvailable`, and `updated` fields.
+
+If `GH_TOKEN` or `GITHUB_TOKEN` is set, release checks send it to avoid GitHub API rate limits.
 
 ## Add from models.dev
 
@@ -179,7 +181,9 @@ omc add `
   --api-key-env DEEPSEEK_API_KEY
 ```
 
-If `--api-key-env` is omitted, oh-my-cli generates a consistent name: `OMC_<PROVIDER>_API_KEY`, for example `OMC_OPENROUTER_API_KEY`. Existing credentials are never renamed automatically. Copilot stores an `apiKeyCommand` instead of the key itself; current Qwen configurations store a `modelProviders[].envKey` reference, while legacy configurations store a `$ENV_NAME` reference. Environment-variable credentials require that variable to be available.
+If `--api-key-env` is omitted, oh-my-cli uses the models.dev provider's default environment variable (such as `DEEPSEEK_API_KEY`) when it is already set in the current shell; otherwise it generates a consistent name: `OMC_<PROVIDER>_API_KEY`, for example `OMC_OPENROUTER_API_KEY`. Existing credentials are never renamed automatically. Copilot stores an `apiKeyCommand` instead of the key itself; current Qwen configurations store a `modelProviders[].envKey` reference, while legacy configurations store a `$ENV_NAME` reference. Environment-variable credentials require that variable to be available.
+
+The models.dev catalog is cached for 10 minutes under `~/.cache/oh-my-cli`. Override the location with `OH_MY_CLI_CACHE_DIR`, change the TTL with `OH_MY_CLI_CACHE_TTL_MS`, or disable caching with `OH_MY_CLI_NO_CACHE=1`. `omc providers`, `omc models`, and `omc add` accept `--refresh` to bypass the cache.
 
 ## Manual configuration
 
@@ -268,8 +272,10 @@ omc remove --target copilot --provider local --model qwen3-coder --remove-provid
 - `STEP_CODE_HOME`, `OH_MY_CLI_STEP_MODELS`, `OH_MY_CLI_STEP_CONFIG`
 - `CLAUDE_CONFIG_DIR`, `OH_MY_CLI_CLAUDE_SETTINGS`
 - `OH_MY_CLI_MODELS_DEV_URL`
+- `OH_MY_CLI_CACHE_DIR`, `OH_MY_CLI_CACHE_TTL_MS`, `OH_MY_CLI_NO_CACHE`
+- `GH_TOKEN` or `GITHUB_TOKEN` (for `omc update` checks)
 
-Per-target path overrides such as `--copilot-config <path>`, `--codex-config <path>`, and `--claude-settings <path>` are also available.
+Per-target path overrides such as `--copilot-config <path>`, `--pi-settings <path>`, and `--step-config <path>` are available for every command.
 
 ### Target-specific details
 

@@ -1,0 +1,206 @@
+import os from 'node:os';
+import type { TargetStatus } from './detect.js';
+import { inferProtocol, protocolsForTarget, resolveBaseUrl, validateProtocol } from './mapping.js';
+import { modelEffortLevels, modelHasVision } from './models-dev.js';
+import type { TargetOptions } from './registry.js';
+import type { ConfiguredModel, ModelsDevProvider, Protocol, TargetId } from './types.js';
+import { defaultApiKeyEnvName, validateEnvName, validateHttpUrl } from './util.js';
+
+export type Step = 'welcome' | 'source' | 'manage' | 'delete-confirm' | 'provider' | 'model' | 'config' | 'review' | 'done' | 'error';
+
+export interface RegisteredDeleteTarget {
+  kind: 'provider' | 'model';
+  provider: string;
+  model?: string;
+}
+
+export interface RegisteredManageEntry extends RegisteredDeleteTarget {
+  id: string;
+  label: string;
+  hint: string;
+}
+
+export interface FormValues {
+  provider: string;
+  modelId: string;
+  providerDisplayName: string;
+  modelDisplayName: string;
+  baseUrl: string;
+  protocol: string;
+  credentialMode: 'env' | 'inline' | 'none';
+  keepExistingCredential: boolean;
+  credentialValue: string;
+  inlineKey: string;
+  contextWindow: string;
+  outputLimit: string;
+  vision: string;
+  tools: string;
+  reasoningEffort: string;
+  setDefault: string;
+}
+
+export interface Field {
+  key: keyof FormValues;
+  label: string;
+  placeholder: string;
+  secret?: boolean;
+  choice?: string[];
+  choiceLabels?: string[];
+  advanced?: boolean;
+}
+
+export function compactPath(filePath: string): string {
+  const home = os.homedir();
+  return filePath.startsWith(home) ? `~${filePath.slice(home.length)}` : filePath;
+}
+
+export function optionsForDetectedTarget(options: TargetOptions, entry?: TargetStatus): TargetOptions {
+  if (!entry) return options;
+  switch (entry.target) {
+    case 'copilot': return options.copilotConfig ? options : { ...options, copilotConfig: entry.configPath };
+    case 'qwen': return options.qwenSettings ? options : { ...options, qwenSettings: entry.configPath };
+    case 'codex': return options.codexConfig ? options : { ...options, codexConfig: entry.configPath };
+    case 'kimi': return options.kimiConfig ? options : { ...options, kimiConfig: entry.configPath };
+    case 'pi': return options.piModels ? options : { ...options, piModels: entry.configPath };
+    case 'step': return options.stepModels ? options : { ...options, stepModels: entry.configPath };
+    case 'claude': return options.claudeSettings ? options : { ...options, claudeSettings: entry.configPath };
+  }
+}
+
+export function previewRegisteredEntries(models: ConfiguredModel[]): RegisteredDeleteTarget[] {
+  const grouped = new Map<string, ConfiguredModel[]>();
+  for (const model of models) {
+    const current = grouped.get(model.provider) ?? [];
+    current.push(model);
+    grouped.set(model.provider, current);
+  }
+  return Array.from(grouped.values()).slice(0, 3).flatMap((group) => [
+    { kind: 'provider' as const, provider: group[0]!.provider },
+    ...group.slice(0, 2).map((model) => ({ kind: 'model' as const, provider: model.provider, model: model.model })),
+  ]);
+}
+
+export function defaultForm(
+  target: TargetId,
+  provider?: ModelsDevProvider,
+  modelId?: string,
+  existing?: ConfiguredModel,
+): FormValues {
+  const protocol = provider ? inferProtocol(provider, target) : target === 'codex' ? 'openai-responses' : 'openai';
+  let baseUrl = '';
+  if (provider) {
+    try {
+      baseUrl = resolveBaseUrl(provider, target, protocol);
+    } catch {
+      baseUrl = '';
+    }
+  }
+  const selectedModel = provider?.models[modelId ?? ''];
+  return {
+    provider: provider?.id ?? 'my-provider',
+    modelId: modelId ?? '',
+    providerDisplayName: provider?.name ?? 'My Provider',
+    modelDisplayName: selectedModel?.name ?? modelId ?? '',
+    baseUrl,
+    protocol,
+    keepExistingCredential: Boolean(existing),
+    credentialMode: existing
+      ? existing.credential === 'env' || existing.credential === 'command'
+        ? 'env'
+        : existing.credential === 'none'
+          ? 'none'
+          : 'inline'
+      : provider?.env?.[0]
+        ? target === 'codex' || process.env[defaultApiKeyEnvName(provider.id)] ? 'env' : 'inline'
+        : 'none',
+    credentialValue: existing?.credentialEnv ?? (provider ? defaultApiKeyEnvName(provider.id) : ''),
+    inlineKey: '',
+    contextWindow: String(selectedModel?.limit?.context ?? ''),
+    outputLimit: String(selectedModel?.limit?.output ?? ''),
+    vision: String(selectedModel ? modelHasVision(selectedModel) : false),
+    tools: String(selectedModel?.tool_call ?? true),
+    reasoningEffort: modelEffortLevels(selectedModel ?? { id: '', name: '' })[0] ?? '',
+    setDefault: 'false',
+  };
+}
+
+export function fieldsFor(target: TargetId, source: 'models.dev' | 'manual', reasoningEfforts: string[] = []): Field[] {
+  const fields: Field[] = [
+    { key: 'provider', label: 'Provider ID', placeholder: 'openrouter' },
+  ];
+  if (source === 'manual') {
+    fields.push({ key: 'modelId', label: 'Model ID', placeholder: 'qwen3-coder' });
+  }
+  fields.push(
+    { key: 'baseUrl', label: 'Base URL', placeholder: 'https://example.com/v1' },
+    { key: 'credentialMode', label: 'API key source', placeholder: 'env', choice: ['env', 'inline', 'none'], choiceLabels: ['env var', 'paste key', 'no auth'] },
+    { key: 'credentialValue', label: 'API key environment variable', placeholder: 'MY_API_KEY', secret: true },
+    { key: 'providerDisplayName', label: 'Provider display name', placeholder: 'OpenRouter', advanced: true },
+    { key: 'protocol', label: 'Protocol', placeholder: 'openai', choice: protocolsForTarget(target), advanced: true },
+  );
+  if (source === 'manual') {
+    fields.push(
+      { key: 'modelDisplayName', label: 'Model display name', placeholder: 'Qwen3 Coder', advanced: true },
+      { key: 'contextWindow', label: 'Context window', placeholder: '128000', advanced: true },
+      { key: 'outputLimit', label: 'Output limit', placeholder: '8192', advanced: true },
+      { key: 'vision', label: 'Vision support', placeholder: 'true', choice: ['true', 'false'], advanced: true },
+      { key: 'tools', label: 'Tool calling', placeholder: 'true', choice: ['true', 'false'], advanced: true },
+    );
+  }
+  if (target === 'copilot' && reasoningEfforts.length > 0) {
+    fields.push({ key: 'reasoningEffort', label: 'Reasoning effort', placeholder: 'default', choice: reasoningEfforts, advanced: true });
+  }
+  fields.push({ key: 'setDefault', label: 'Set as default model', placeholder: 'false', choice: ['true', 'false'], advanced: true });
+  return fields;
+}
+
+export function visibleFieldsFor(
+  target: TargetId,
+  values: FormValues,
+  advanced: boolean,
+  source: 'models.dev' | 'manual',
+  reasoningEfforts: string[] = [],
+): Field[] {
+  return fieldsFor(target, source, reasoningEfforts).filter((field) => {
+    if (field.advanced) return advanced;
+    return !(field.key === 'credentialValue' && values.credentialMode === 'none');
+  });
+}
+
+export function credentialFocusIndex(target: TargetId, values: FormValues, source: 'models.dev' | 'manual'): number {
+  const fields = visibleFieldsFor(target, values, false, source);
+  const valueIndex = fields.findIndex((field) => field.key === 'credentialValue');
+  if (valueIndex >= 0) return valueIndex;
+  return Math.max(0, fields.findIndex((field) => field.key === 'credentialMode'));
+}
+
+export function validateForm(target: TargetId, values: FormValues, source: 'models.dev' | 'manual'): string | null {
+  if (!values.provider.trim()) return 'Provider ID is required.';
+  if (source === 'manual' && !values.modelId.trim()) return 'Model ID is required.';
+  if (!values.baseUrl.trim()) return 'Base URL is required.';
+  try {
+    validateHttpUrl(values.baseUrl);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  try {
+    validateProtocol(target, values.protocol as Protocol);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  if (values.credentialMode === 'env' && !values.keepExistingCredential) {
+    try {
+      validateEnvName(values.credentialValue.trim());
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+  if (values.credentialMode === 'inline' && !values.keepExistingCredential && !values.inlineKey.trim()) {
+    return 'API key is required in inline mode.';
+  }
+  for (const [key, label] of [['contextWindow', 'Context window'], ['outputLimit', 'Output limit']] as const) {
+    if (!values[key].trim()) continue;
+    if (!Number.isInteger(Number(values[key])) || Number(values[key]) <= 0) return `${label} must be a positive integer.`;
+  }
+  return null;
+}

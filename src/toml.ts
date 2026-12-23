@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
 import { parse } from 'smol-toml';
+import { atomicWriteText } from './util.js';
 
 export interface TomlDocument {
   raw: string;
@@ -41,17 +41,40 @@ function sectionRange(raw: string, table: string): { start: number; end: number;
   return { start: headerIndex, end, header: headerIndex };
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function topLevelEnd(lines: string[]): number {
+  const headerIndex = lines.findIndex((line) => /^\s*\[/.test(line));
+  return headerIndex < 0 ? lines.length : headerIndex;
+}
+
 export function setTopLevelToml(raw: string, key: string, value: unknown): string {
   const line = `${key} = ${formatTomlValue(value)}`;
-  const pattern = new RegExp(`^\\s*${key}\\s*=.*$`, 'm');
-  if (pattern.test(raw)) {
-    return raw.replace(pattern, line);
+  const lines = raw.split('\n');
+  const end = topLevelEnd(lines);
+  const pattern = new RegExp(`^\\s*${escapeRegExp(key)}\\s*=.*$`);
+  for (let index = 0; index < end; index += 1) {
+    if (pattern.test(lines[index]!)) {
+      lines[index] = line;
+      return lines.join('\n');
+    }
   }
   return raw.length > 0 ? `${line}\n${raw}` : line;
 }
 
 export function removeTopLevelToml(raw: string, key: string): string {
-  return raw.replace(new RegExp(`^\\s*${key}\\s*=.*\\n?`, 'm'), '');
+  const lines = raw.split('\n');
+  const end = topLevelEnd(lines);
+  const pattern = new RegExp(`^\\s*${escapeRegExp(key)}\\s*=.*$`);
+  for (let index = 0; index < end; index += 1) {
+    if (pattern.test(lines[index]!)) {
+      lines.splice(index, 1);
+      return lines.join('\n');
+    }
+  }
+  return raw;
 }
 
 export function setTableToml(raw: string, table: string, key: string, value: unknown): string {
@@ -87,14 +110,22 @@ export function removeTableTomlKey(raw: string, table: string, key: string): str
 }
 
 export function removeTableToml(raw: string, table: string): string {
-  const range = sectionRange(raw, table);
-  if (!range) return raw;
   const lines = raw.split('\n');
-  lines.splice(range.start, range.end - range.start);
+  const start = lines.findIndex((line) => line.trim() === `[${table}]`);
+  if (start < 0) return raw;
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const header = /^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(?:#.*)?$/.exec(lines[index]!);
+    if (!header) continue;
+    const name = header[1]!.trim();
+    if (name === table || name.startsWith(`${table}.`)) continue;
+    end = index;
+    break;
+  }
+  lines.splice(start, end - start);
   return lines.join('\n').replace(/\n{3,}/g, '\n\n');
 }
 
 export function writeTomlFile(filePath: string, raw: string): void {
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, raw, 'utf8');
+  atomicWriteText(filePath, raw);
 }

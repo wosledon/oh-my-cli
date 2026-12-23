@@ -107,3 +107,62 @@ test('CLI returns a machine-readable error for a missing Qwen env key', () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('CLI dry-run JSON redacts token-like env values and TOML secrets', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oh-my-cli-cli-'));
+  try {
+    const claudeSettings = path.join(directory, 'claude-settings.json');
+    fs.writeFileSync(claudeSettings, JSON.stringify({
+      env: {
+        ANTHROPIC_AUTH_TOKEN: 'super-secret-token',
+        ANTHROPIC_BASE_URL: 'https://old.example.com',
+      },
+    }), 'utf8');
+    const claude = run([
+      'add', '--target', 'claude', '--source', 'manual',
+      '--provider', 'anthropic', '--model', 'claude-x',
+      '--base-url', 'https://example.com', '--protocol', 'anthropic',
+      '--no-auth', '--claude-settings', claudeSettings,
+      '--dry-run', '--json',
+    ]);
+    assert.equal(JSON.stringify(claude).includes('super-secret-token'), false);
+
+    const kimiConfig = path.join(directory, 'kimi.toml');
+    const kimi = run([
+      'add', '--target', 'kimi', '--source', 'manual',
+      '--provider', 'local', '--model', 'kimi-model',
+      '--base-url', 'http://127.0.0.1:8000/v1', '--protocol', 'openai',
+      '--api-key', 'super-secret-inline', '--kimi-config', kimiConfig,
+      '--dry-run', '--json',
+    ]);
+    assert.equal(JSON.stringify(kimi).includes('super-secret-inline'), false);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('CLI list accepts Pi settings overrides and non-JSON errors are readable', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oh-my-cli-cli-'));
+  try {
+    const listed = run([
+      'list', '--target', 'pi',
+      '--pi-models', path.join(directory, 'models.json'),
+      '--pi-settings', path.join(directory, 'settings.json'),
+      '--json',
+    ]);
+    assert.equal(listed.ok, true);
+    let stderr = '';
+    try {
+      execFileSync(process.execPath, ['--import', 'tsx', cli, 'list', '--target', 'nope'], {
+        encoding: 'utf8',
+        env: { ...process.env },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (caught) {
+      stderr = String((caught as { stderr?: string }).stderr ?? '');
+    }
+    assert.match(stderr, /Error \[invalid_target\]/);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

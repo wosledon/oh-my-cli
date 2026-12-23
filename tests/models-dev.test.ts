@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createServer } from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { inferProtocol, validateProtocol } from '../src/mapping.js';
 import { fetchModelsDev, findModel, findProvider, modelEffortLevels, modelHasVision } from '../src/models-dev.js';
@@ -40,13 +43,50 @@ test('fetchModelsDev validates and normalizes the catalog', async (t) => {
 
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
-  const catalog = await fetchModelsDev(`http://127.0.0.1:${address.port}/api.json`);
+  const catalog = await fetchModelsDev(`http://127.0.0.1:${address.port}/api.json`, { cache: false });
   assert.equal(catalog.providers.length, 1);
   const provider = findProvider(catalog, 'demo');
   const model = findModel(provider, 'vision');
   assert.equal(modelHasVision(model), true);
   assert.deepEqual(modelEffortLevels(model), ['low', 'high']);
   assert.throws(() => findModel(provider, 'missing'), /was not found/);
+});
+
+test('fetchModelsDev caches responses and refresh bypasses the cache', async (t) => {
+  const cacheDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'oh-my-cli-cache-'));
+  const previousCacheDir = process.env.OH_MY_CLI_CACHE_DIR;
+  process.env.OH_MY_CLI_CACHE_DIR = cacheDirectory;
+  t.after(() => {
+    if (previousCacheDir === undefined) delete process.env.OH_MY_CLI_CACHE_DIR;
+    else process.env.OH_MY_CLI_CACHE_DIR = previousCacheDir;
+    fs.rmSync(cacheDirectory, { recursive: true, force: true });
+  });
+  let requests = 0;
+  const server = createServer((_request, response) => {
+    requests += 1;
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({
+      demo: {
+        id: 'demo',
+        name: 'Demo Provider',
+        api: 'https://example.test/v1',
+        models: { 'demo-model': { id: 'demo-model', name: 'Demo Model', tool_call: true } },
+      },
+    }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const url = `http://127.0.0.1:${address.port}/api.json`;
+
+  const first = await fetchModelsDev(url, { cacheTtlMs: 60_000 });
+  const second = await fetchModelsDev(url, { cacheTtlMs: 60_000 });
+  assert.equal(requests, 1);
+  assert.deepEqual(second.providers, first.providers);
+  const refreshed = await fetchModelsDev(url, { refresh: true });
+  assert.equal(requests, 2);
+  assert.equal(refreshed.providers.length, 1);
 });
 
 test('Codex protocol inference defaults to Responses and rejects Chat Completions', () => {

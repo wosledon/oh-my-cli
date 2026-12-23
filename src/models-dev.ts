@@ -1,5 +1,10 @@
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { z } from 'zod';
 import type { ModelsDevModel, ModelsDevProvider } from './types.js';
+import { atomicWriteText, expandHome } from './util.js';
 
 const modelSchema = z.object({
   id: z.string().min(1),
@@ -48,14 +53,79 @@ const catalogSchema = z.record(z.string(), providerSchema);
 
 const DEFAULT_MODELS_DEV_URL = 'https://models.dev/api.json';
 const REQUEST_TIMEOUT_MS = 15_000;
+const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
 
 export interface ModelsDevCatalog {
   url: string;
   providers: ModelsDevProvider[];
 }
 
-export async function fetchModelsDev(url = DEFAULT_MODELS_DEV_URL): Promise<ModelsDevCatalog> {
-  const response = await fetch(url, {
+export interface FetchModelsDevOptions {
+  fetchImpl?: typeof fetch;
+  refresh?: boolean;
+  cache?: boolean;
+  cacheTtlMs?: number;
+}
+
+const cachedProvidersSchema = z.array(providerSchema);
+
+function cacheDirectory(): string {
+  return process.env.OH_MY_CLI_CACHE_DIR
+    ? expandHome(process.env.OH_MY_CLI_CACHE_DIR)
+    : path.join(os.homedir(), '.cache', 'oh-my-cli');
+}
+
+function cacheFileFor(url: string): string {
+  const hash = createHash('sha256').update(url).digest('hex').slice(0, 16);
+  return path.join(cacheDirectory(), `models-dev-${hash}.json`);
+}
+
+function cacheTtlMs(options: FetchModelsDevOptions): number {
+  if (options.cacheTtlMs !== undefined) return options.cacheTtlMs;
+  const fromEnv = Number(process.env.OH_MY_CLI_CACHE_TTL_MS);
+  return Number.isFinite(fromEnv) && fromEnv >= 0 ? fromEnv : DEFAULT_CACHE_TTL_MS;
+}
+
+function readCache(filePath: string, url: string, ttlMs: number): ModelsDevCatalog | undefined {
+  try {
+    const payload = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
+      savedAt?: unknown;
+      url?: unknown;
+      providers?: unknown;
+    };
+    if (payload.url !== url || typeof payload.savedAt !== 'number') return undefined;
+    if (Date.now() - payload.savedAt > ttlMs) return undefined;
+    const providers = cachedProvidersSchema.parse(payload.providers) as ModelsDevProvider[];
+    return { url, providers };
+  } catch {
+    return undefined;
+  }
+}
+
+function writeCache(filePath: string, catalog: ModelsDevCatalog): void {
+  try {
+    atomicWriteText(
+      filePath,
+      `${JSON.stringify({ savedAt: Date.now(), url: catalog.url, providers: catalog.providers })}\n`,
+    );
+  } catch {
+    // A cache write failure must not break the command.
+  }
+}
+
+export async function fetchModelsDev(
+  url = DEFAULT_MODELS_DEV_URL,
+  options: FetchModelsDevOptions = {},
+): Promise<ModelsDevCatalog> {
+  const useCache = options.cache !== false && process.env.OH_MY_CLI_NO_CACHE !== '1';
+  const filePath = cacheFileFor(url);
+  const ttlMs = cacheTtlMs(options);
+  if (useCache && !options.refresh) {
+    const cached = readCache(filePath, url, ttlMs);
+    if (cached) return cached;
+  }
+
+  const response = await (options.fetchImpl ?? fetch)(url, {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: { accept: 'application/json' },
   });
@@ -69,7 +139,9 @@ export async function fetchModelsDev(url = DEFAULT_MODELS_DEV_URL): Promise<Mode
     .map((provider) => ({ ...provider, id: provider.id }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  return { url, providers };
+  const catalog = { url, providers };
+  if (useCache) writeCache(filePath, catalog);
+  return catalog;
 }
 
 export function findProvider(catalog: ModelsDevCatalog, providerId: string): ModelsDevProvider {

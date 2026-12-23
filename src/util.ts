@@ -82,6 +82,13 @@ export function writeJsonFile(filePath: string, value: Record<string, unknown>):
 }
 
 export function writeJsoncPath(filePath: string, setPath: Array<string | number>, value: unknown): void {
+  writeJsoncPaths(filePath, [{ setPath, value }]);
+}
+
+export function writeJsoncPaths(
+  filePath: string,
+  sets: Array<{ setPath: Array<string | number>; value: unknown }>,
+): void {
   const absolutePath = expandHome(filePath);
   let text = '{}';
   try {
@@ -90,10 +97,11 @@ export function writeJsoncPath(filePath: string, setPath: Array<string | number>
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
 
-  const edits = modify(text, setPath, value, {
-    formattingOptions: { insertSpaces: true, tabSize: 2 },
-  });
-  const next = applyEdits(text, edits);
+  const formattingOptions = { insertSpaces: true, tabSize: 2 };
+  let next = text;
+  for (const set of sets) {
+    next = applyEdits(next, modify(next, set.setPath, set.value, { formattingOptions }));
+  }
   atomicWriteText(absolutePath, next.endsWith('\n') ? next : `${next}\n`);
 }
 
@@ -163,8 +171,7 @@ export function credentialLabel(credential: {
 }
 
 export function redactValue(value: unknown, key = ''): unknown {
-  const secretKey = /api[-_]?key|bearer[-_]?token|secret|password|authorization/i.test(key);
-  if (secretKey) {
+  if (isSecretKey(key)) {
     if (typeof value === 'string') return value ? '<redacted>' : '';
     return '<redacted>';
   }
@@ -175,4 +182,26 @@ export function redactValue(value: unknown, key = ''): unknown {
     );
   }
   return value;
+}
+
+const SECRET_KEY_PATTERN = /api[-_]?key|bearer|secret|password|passphrase|authorization|credential|token/i;
+const NON_SECRET_TOKEN_KEY = /^max([_-]?(input|output|prompt|contextwindow))?[_-]?tokens$/i;
+
+function isSecretKey(key: string): boolean {
+  return SECRET_KEY_PATTERN.test(key) && !NON_SECRET_TOKEN_KEY.test(key);
+}
+
+export function redactText(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      const match = /^(\s*(?:"([^"]+)"|([A-Za-z0-9_.-]+))\s*=\s*)(.*)$/.exec(line);
+      if (!match) return line;
+      const key = match[2] ?? match[3] ?? '';
+      if (!isSecretKey(key)) return line;
+      const rest = match[4] ?? '';
+      const comment = /\s+#.*$/.exec(rest)?.[0] ?? '';
+      return `${match[1]}"<redacted>"${comment}`;
+    })
+    .join('\n');
 }

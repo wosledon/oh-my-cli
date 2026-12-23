@@ -1,7 +1,7 @@
 import { fail } from './errors.js';
 import { codexConfigPath } from './paths.js';
 import type { AddModelInput, ChangePlan, ConfiguredModel, FileChange } from './types.js';
-import { quoteTomlKey, readTomlFile, removeTableToml, removeTableTomlKey, setTableToml, setTopLevelToml } from './toml.js';
+import { quoteTomlKey, readTomlFile, removeTableToml, removeTableTomlKey, removeTopLevelToml, setTableToml, setTopLevelToml } from './toml.js';
 import { isRecord, slugify, validateHttpUrl } from './util.js';
 
 function providerId(input: AddModelInput): string {
@@ -48,10 +48,16 @@ export function addCodexModel(input: AddModelInput, filePath = codexConfigPath()
   let next = setTableToml(raw, table, 'name', input.providerDisplayName ?? input.provider);
   next = setTableToml(next, table, 'base_url', validateHttpUrl(input.baseUrl));
   next = setTableToml(next, table, 'wire_api', 'responses');
-  if (input.credential.kind === 'env' && input.credential.envName) {
-    next = setTableToml(next, table, 'env_key', input.credential.envName);
-  } else {
-    next = removeTableTomlKey(next, table, 'env_key');
+  const providers = isRecord(data.model_providers) ? data.model_providers : {};
+  const existingProvider = isRecord(providers[id]) ? providers[id] as Record<string, unknown> : {};
+  const hasExistingCredential = Boolean(existingProvider.env_key);
+  const shouldApplyCredential = input.credential.explicit || (!hasExistingCredential && input.credential.kind !== 'none');
+  if (shouldApplyCredential) {
+    if (input.credential.kind === 'env' && input.credential.envName) {
+      next = setTableToml(next, table, 'env_key', input.credential.envName);
+    } else {
+      next = removeTableTomlKey(next, table, 'env_key');
+    }
   }
   next = setTopLevelToml(next, 'model_provider', id);
   next = setTopLevelToml(next, 'model', input.model);
@@ -80,8 +86,7 @@ export function removeCodexModel(
 }
 
 function removeTopLevelModel(raw: string): string {
-  return raw
-    .split('\n')
-    .filter((line) => !/^\s*(model_provider|model|model_reasoning_effort)\s*=/.test(line))
-    .join('\n');
+  let next = removeTopLevelToml(raw, 'model_provider');
+  next = removeTopLevelToml(next, 'model');
+  return removeTopLevelToml(next, 'model_reasoning_effort');
 }

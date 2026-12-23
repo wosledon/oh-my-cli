@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import { copilotSettingsPath } from './paths.js';
 import { TARGET_ADAPTERS, type TargetOptions } from './registry.js';
 import { targetMetadata } from './targets.js';
@@ -20,11 +21,45 @@ export interface TargetStatus {
 
 type DetectOptions = TargetOptions;
 
+function isExecutableFile(candidate: string): boolean {
+  try {
+    if (!fs.statSync(candidate).isFile()) return false;
+    if (process.platform !== 'win32') fs.accessSync(candidate, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function findCommandOnPath(command: string): string | undefined {
+  if (command.includes('/') || command.includes('\\')) {
+    return isExecutableFile(command) ? command : undefined;
+  }
+  const directories = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
+  if (process.platform === 'win32') {
+    const extensions = (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
+    for (const directory of directories) {
+      for (const extension of extensions) {
+        const candidate = path.join(directory, `${command}${extension}`);
+        if (isExecutableFile(candidate)) return candidate;
+      }
+    }
+    return undefined;
+  }
+  for (const directory of directories) {
+    const candidate = path.join(directory, command);
+    if (isExecutableFile(candidate)) return candidate;
+  }
+  return undefined;
+}
+
 function commandVersion(command: string): Promise<string | undefined> {
+  const resolved = findCommandOnPath(command);
+  if (!resolved) return Promise.resolve(undefined);
   return new Promise((resolve) => {
     const windows = process.platform === 'win32';
-    const child = spawn(windows ? 'cmd.exe' : command, windows ? ['/d', '/s', '/c', `${command} --version`] : ['--version'], {
-      timeout: 8_000,
+    const child = spawn(windows ? 'cmd.exe' : resolved, windows ? ['/d', '/s', '/c', `${command} --version`] : ['--version'], {
+      timeout: 3_000,
       windowsHide: true,
     });
     let stdout = '';
@@ -58,7 +93,7 @@ async function detectTarget(
   try {
     modelCount = countModels(configPath);
     configExists = fs.existsSync(configPath);
-    configValid = true;
+    configValid = configExists;
   } catch (caught) {
     error = caught instanceof Error ? caught.message : String(caught);
     configExists = fs.existsSync(configPath);

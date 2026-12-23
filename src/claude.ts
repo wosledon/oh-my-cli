@@ -41,6 +41,11 @@ export function addClaudeModel(input: AddModelInput, filePath = claudeSettingsPa
   if (input.displayName) {
     env.ANTHROPIC_CUSTOM_MODEL_OPTION_NAME = input.displayName;
   }
+  const hasExistingCredential = Boolean(env.ANTHROPIC_API_KEY || raw.apiKeyHelper);
+  const shouldApplyCredential = input.credential.explicit || (!hasExistingCredential && input.credential.kind !== 'none');
+  if (!shouldApplyCredential) {
+    return finish(input, filePath, { ...raw, env });
+  }
   if (input.credential.kind === 'env' && input.credential.envName) {
     env.ANTHROPIC_API_KEY = '';
     const next: Record<string, unknown> = { ...raw, env };
@@ -52,12 +57,14 @@ export function addClaudeModel(input: AddModelInput, filePath = claudeSettingsPa
   if (input.credential.kind === 'inline') {
     env.ANTHROPIC_API_KEY = input.credential.value ?? '';
     const next: Record<string, unknown> = { ...raw, env };
+    delete next.ANTHROPIC_API_KEY;
     delete next.apiKeyHelper;
     return finish(input, filePath, next);
   }
   delete env.ANTHROPIC_API_KEY;
   const next: Record<string, unknown> = { ...raw, env };
   delete next.apiKeyHelper;
+  delete next.ANTHROPIC_API_KEY;
   return finish(input, filePath, next);
 }
 

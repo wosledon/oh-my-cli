@@ -112,9 +112,9 @@ TUI 会占满整个终端，并进入 alternate screen，采用左右分栏：
 ```text
 omc update [--check] [--json]
 omc doctor [--json]
-omc providers [--search <text>] [--limit <count>] [--json]
-omc models <provider> [--search <text>] [--tool-call-only] [--limit <count>] [--json]
-omc add --target <copilot|qwen|codex|kimi|pi|step|claude> --source <models.dev|manual> ... [--reasoning-effort <low|medium|high|xhigh|max>]
+omc providers [--search <text>] [--limit <count>] [--refresh] [--json]
+omc models <provider> [--search <text>] [--tool-call-only] [--limit <count>] [--refresh] [--json]
+omc add --target <copilot|qwen|codex|kimi|pi|step|claude> --source <models.dev|manual> ... [--reasoning-effort <low|medium|high|xhigh|max>] [--refresh]
 omc list --target <copilot|qwen|codex|kimi|pi|step|claude> [--json]
 omc remove --target <copilot|qwen|codex|kimi|pi|step|claude> --provider <name> --model <id> [--remove-provider] [--dry-run] [--json]
 ```
@@ -131,6 +131,8 @@ omc update
 ```
 
 独立二进制安装会下载对应平台和架构的 Release，校验 SHA256 后替换当前可执行文件；npm 安装会执行 `npm install --global oh-my-cli@latest` 对应的指定版本更新。已经是最新版本时不会重复安装。脚本方式运行 `omc update --json` 可获取 `currentVersion`、`targetVersion`、`updateAvailable` 和 `updated` 等机器可读结果。
+
+如果设置了 `GH_TOKEN` 或 `GITHUB_TOKEN`，检查更新时会携带它以避免 GitHub API 限流。
 
 ## 从 models.dev 添加
 
@@ -179,7 +181,9 @@ omc add `
   --api-key-env DEEPSEEK_API_KEY
 ```
 
-如果没有显式传入 `--api-key-env`，工具会为 models.dev 提供商生成统一前缀的环境变量名：`OMC_<PROVIDER>_API_KEY`（例如 `OMC_OPENROUTER_API_KEY`）。已有配置的凭据不会被自动改名。Copilot CLI 会把密钥读取封装成 `apiKeyCommand`，不把密钥本身写入配置文件。Qwen Code 新版配置写入 `modelProviders[].envKey` 引用，旧版配置写入 `$ENV_NAME` 引用；环境变量模式要求该变量当前可用。
+如果没有显式传入 `--api-key-env`，models.dev 提供商的默认环境变量（如 `DEEPSEEK_API_KEY`）已在当前 shell 中设置时会优先使用它；否则生成统一前缀的环境变量名：`OMC_<PROVIDER>_API_KEY`（例如 `OMC_OPENROUTER_API_KEY`）。已有配置的凭据不会被自动改名。Copilot CLI 会把密钥读取封装成 `apiKeyCommand`，不把密钥本身写入配置文件。Qwen Code 新版配置写入 `modelProviders[].envKey` 引用，旧版配置写入 `$ENV_NAME` 引用；环境变量模式要求该变量当前可用。
+
+models.dev 目录默认缓存 10 分钟到 `~/.cache/oh-my-cli`，可用 `OH_MY_CLI_CACHE_DIR` 覆盖路径、`OH_MY_CLI_CACHE_TTL_MS` 调整 TTL，或设置 `OH_MY_CLI_NO_CACHE=1` 禁用缓存。`omc providers`、`omc models` 和 `omc add` 支持 `--refresh` 强制刷新目录。
 
 ## 手动添加模型
 
@@ -269,8 +273,10 @@ omc remove --target copilot --provider local --model qwen3-coder --remove-provid
 - `STEP_CODE_HOME` / `OH_MY_CLI_STEP_MODELS` / `OH_MY_CLI_STEP_CONFIG`
 - `CLAUDE_CONFIG_DIR` / `OH_MY_CLI_CLAUDE_SETTINGS`
 - `OH_MY_CLI_MODELS_DEV_URL`
+- `OH_MY_CLI_CACHE_DIR` / `OH_MY_CLI_CACHE_TTL_MS` / `OH_MY_CLI_NO_CACHE`
+- `GH_TOKEN` 或 `GITHUB_TOKEN`（用于 `omc update` 检查）
 
-也可以使用 `--copilot-config <path>` 和 `--qwen-settings <path>`。
+各目标均支持对应的路径覆盖参数，例如 `--copilot-config <path>`、`--pi-settings <path>` 和 `--step-config <path>`。
 
 Copilot CLI 会在下一次启动时读取 `providers.json`。Qwen Code 当前 preview 的 provider 配置也需要重启后生效。
 

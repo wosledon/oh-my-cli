@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import packageJson from '../package.json' with { type: 'json' };
-import { compareVersions, normalizeVersion, replaceExecutable } from '../src/update.js';
+import { compareVersions, fetchLatestRelease, normalizeVersion, replaceExecutable } from '../src/update.js';
 
 const execFileAsync = promisify(execFile);
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
@@ -84,4 +84,34 @@ test('replacing an executable preserves the new contents', () => {
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('fetchLatestRelease sends a GitHub token when configured', async (t) => {
+  let authorization: string | undefined;
+  const server = http.createServer((request, response) => {
+    authorization = request.headers.authorization;
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({
+      tag_name: 'v1.0.0',
+      html_url: 'https://github.com/wosledon/oh-my-cli/releases/tag/v1.0.0',
+      assets: [],
+    }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const previousApi = process.env.OH_MY_CLI_RELEASE_API_URL;
+  const previousToken = process.env.GH_TOKEN;
+  process.env.GH_TOKEN = 'test-token';
+  t.after(async () => {
+    if (previousApi === undefined) delete process.env.OH_MY_CLI_RELEASE_API_URL;
+    else process.env.OH_MY_CLI_RELEASE_API_URL = previousApi;
+    if (previousToken === undefined) delete process.env.GH_TOKEN;
+    else process.env.GH_TOKEN = previousToken;
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  process.env.OH_MY_CLI_RELEASE_API_URL = `http://127.0.0.1:${address.port}/releases/latest`;
+  const release = await fetchLatestRelease();
+  assert.equal(release.version, '1.0.0');
+  assert.equal(authorization, 'Bearer test-token');
 });

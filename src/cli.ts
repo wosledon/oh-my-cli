@@ -19,6 +19,7 @@ import {
   parseBoolean,
   parsePositiveInt,
   readJsonFile,
+  redactText,
   redactValue,
   validateEnvName,
   validateHttpUrl,
@@ -40,15 +41,34 @@ function targetOptionsFrom(options: Record<string, unknown>): TargetOptions {
   };
 }
 
+function withTargetOptions(command: Command): Command {
+  return command
+    .option('--copilot-config <path>', 'Override Copilot providers.json path')
+    .option('--qwen-settings <path>', 'Override Qwen settings.json path')
+    .option('--codex-config <path>', 'Override Codex config.toml path')
+    .option('--kimi-config <path>', 'Override Kimi Code config.toml path')
+    .option('--pi-models <path>', 'Override Pi models.json path')
+    .option('--pi-settings <path>', 'Override Pi settings.json path')
+    .option('--step-models <path>', 'Override Step Code models.json path')
+    .option('--step-config <path>', 'Override Step Code config.toml path')
+    .option('--claude-settings <path>', 'Override Claude Code settings.json path');
+}
+
 function emitJson(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
 
-function emitError(error: unknown): void {
-  if (error instanceof OhMyCliError) {
-    emitJson({ ok: false, error: { code: error.code, message: error.message, details: error.details } });
+function emitError(error: unknown, json: boolean): void {
+  if (json) {
+    if (error instanceof OhMyCliError) {
+      emitJson({ ok: false, error: { code: error.code, message: error.message, details: error.details } });
+    } else {
+      emitJson({ ok: false, error: { code: 'internal_error', message: error instanceof Error ? error.message : String(error) } });
+    }
+  } else if (error instanceof OhMyCliError) {
+    process.stderr.write(`Error [${error.code}]: ${error.message}\n`);
   } else {
-    emitJson({ ok: false, error: { code: 'internal_error', message: error instanceof Error ? error.message : String(error) } });
+    process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}\n`);
   }
   process.exitCode = 1;
 }
@@ -65,10 +85,12 @@ function printPlan(plan: ChangePlan, dryRun: boolean): void {
       process.stdout.write(`${dryRun ? 'Would write' : 'Wrote'} ${change.path}\n`);
     } else if (change.kind === 'jsonc-set-many') {
       for (const set of change.sets) {
-        process.stdout.write(`${dryRun ? 'Would set' : 'Set'} ${change.path} ${set.setPath.join('.')} = ${JSON.stringify(set.value)}\n`);
+        const value = redactValue(set.value, String(set.setPath[set.setPath.length - 1] ?? ''));
+        process.stdout.write(`${dryRun ? 'Would set' : 'Set'} ${change.path} ${set.setPath.join('.')} = ${JSON.stringify(value)}\n`);
       }
     } else {
-      process.stdout.write(`${dryRun ? 'Would set' : 'Set'} ${change.path} ${change.setPath.join('.')} = ${JSON.stringify(change.value)}\n`);
+      const value = redactValue(change.value, String(change.setPath[change.setPath.length - 1] ?? ''));
+      process.stdout.write(`${dryRun ? 'Would set' : 'Set'} ${change.path} ${change.setPath.join('.')} = ${JSON.stringify(value)}\n`);
     }
   }
   printWarnings(plan.warnings);
@@ -87,14 +109,22 @@ function printPlanJson(plan: ChangePlan, dryRun: boolean): void {
         change.kind === 'json'
           ? { kind: 'json', path: change.path, after: redactValue(change.after) }
           : change.kind === 'text'
-            ? { kind: 'text', path: change.path, after: change.after }
+            ? { kind: 'text', path: change.path, after: redactText(change.after) }
             : change.kind === 'jsonc-set-many'
             ? {
                 kind: 'jsonc-set-many',
                 path: change.path,
-                sets: change.sets.map((set) => ({ setPath: set.setPath, value: set.value })),
+                sets: change.sets.map((set) => ({
+                  setPath: set.setPath,
+                  value: redactValue(set.value, String(set.setPath[set.setPath.length - 1] ?? '')),
+                })),
               }
-            : { kind: 'jsonc-set', path: change.path, setPath: change.setPath, value: change.value },
+            : {
+                kind: 'jsonc-set',
+                path: change.path,
+                setPath: change.setPath,
+                value: redactValue(change.value, String(change.setPath[change.setPath.length - 1] ?? '')),
+              },
       ),
     },
   });
@@ -144,7 +174,7 @@ async function runDoctor(json: boolean): Promise<void> {
 function addCommand(): void {
   const command = program
     .command('add')
-    .description('Add a model to Copilot CLI or Qwen Code')
+    .description('Add a model to a local coding CLI')
     .requiredOption('--target <target>', 'Target CLI', Object.keys(TARGET_ADAPTERS).join('|'))
     .option('--source <source>', 'Configuration source', 'models.dev')
     .requiredOption('--provider <id>', 'models.dev provider ID or manual provider ID')
@@ -168,15 +198,8 @@ function addCommand(): void {
     .option('--set-default', 'Also select the model as the target CLI default')
     .option('--dry-run', 'Show planned changes without writing files')
     .option('--json', 'Print machine-readable JSON')
-    .option('--copilot-config <path>', 'Override Copilot providers.json path')
-    .option('--qwen-settings <path>', 'Override Qwen settings.json path')
-    .option('--codex-config <path>', 'Override Codex config.toml path')
-    .option('--kimi-config <path>', 'Override Kimi Code config.toml path')
-    .option('--pi-models <path>', 'Override Pi models.json path')
-    .option('--pi-settings <path>', 'Override Pi settings.json path')
-    .option('--step-models <path>', 'Override Step Code models.json path')
-    .option('--step-config <path>', 'Override Step Code config.toml path')
-    .option('--claude-settings <path>', 'Override Claude Code settings.json path');
+    .option('--refresh', 'Bypass the cached models.dev catalog');
+  withTargetOptions(command);
 
   command.action(async (options) => {
     const json = Boolean(options.json);
@@ -193,7 +216,7 @@ function addCommand(): void {
     let model: import('./types.js').ModelsDevModel | undefined;
     if (options.source === 'models.dev') {
       try {
-        const catalog = await fetchModelsDev(MODELS_DEV_URL);
+        const catalog = await fetchModelsDev(MODELS_DEV_URL, { refresh: Boolean(options.refresh) });
         provider = findProvider(catalog, options.provider);
         model = findModel(provider, options.model);
       } catch (error) {
@@ -246,10 +269,14 @@ function addCommand(): void {
     } else if (options.auth === false) {
       credential = { kind: 'none', explicit: true };
     } else if (provider?.env?.[0]) {
+      const providerEnv = provider.env[0];
+      const envName = /^[A-Z_][A-Z0-9_]*$/.test(providerEnv) && process.env[providerEnv]
+        ? providerEnv
+        : validateEnvName(defaultApiKeyEnvName(provider.id));
       credential = {
         kind: 'env',
         explicit: false,
-        envName: validateEnvName(defaultApiKeyEnvName(provider.id)),
+        envName,
       };
     } else {
       credential = { kind: 'none', explicit: false };
@@ -314,28 +341,21 @@ function addCommand(): void {
 }
 
 function listCommand(): void {
-  program
+  const command = program
     .command('list')
     .description('List models configured for a local CLI')
     .requiredOption('--target <target>', 'Target CLI', Object.keys(TARGET_ADAPTERS).join('|'))
-    .option('--json', 'Print machine-readable JSON')
-    .option('--copilot-config <path>', 'Override Copilot providers.json path')
-    .option('--qwen-settings <path>', 'Override Qwen settings.json path')
-    .option('--codex-config <path>', 'Override Codex config.toml path')
-    .option('--kimi-config <path>', 'Override Kimi Code config.toml path')
-    .option('--pi-models <path>', 'Override Pi models.json path')
-    .option('--step-models <path>', 'Override Step Code models.json path')
-    .option('--claude-settings <path>', 'Override Claude Code settings.json path')
-    .action((options) => {
-      const target = options.target as TargetId;
-      if (!(target in TARGET_ADAPTERS)) fail('invalid_target', `Unknown target: ${target}.`);
-      const models = TARGET_ADAPTERS[target].list(targetOptionsFrom(options));
-      printModels(models, Boolean(options.json));
-    });
+    .option('--json', 'Print machine-readable JSON');
+  withTargetOptions(command).action((options) => {
+    const target = options.target as TargetId;
+    if (!(target in TARGET_ADAPTERS)) fail('invalid_target', `Unknown target: ${target}.`);
+    const models = TARGET_ADAPTERS[target].list(targetOptionsFrom(options));
+    printModels(models, Boolean(options.json));
+  });
 }
 
 function removeCommand(): void {
-  program
+  const command = program
     .command('remove')
     .description('Remove a configured model')
     .requiredOption('--target <target>', 'Target CLI', Object.keys(TARGET_ADAPTERS).join('|'))
@@ -343,29 +363,22 @@ function removeCommand(): void {
     .requiredOption('--model <id>', 'Model ID')
     .option('--remove-provider', 'Remove the provider when it has no remaining models')
     .option('--dry-run', 'Show planned changes without writing files')
-    .option('--json', 'Print machine-readable JSON')
-    .option('--copilot-config <path>', 'Override Copilot providers.json path')
-    .option('--qwen-settings <path>', 'Override Qwen settings.json path')
-    .option('--codex-config <path>', 'Override Codex config.toml path')
-    .option('--kimi-config <path>', 'Override Kimi Code config.toml path')
-    .option('--pi-models <path>', 'Override Pi models.json path')
-    .option('--step-models <path>', 'Override Step Code models.json path')
-    .option('--claude-settings <path>', 'Override Claude Code settings.json path')
-    .action((options) => {
-      const json = Boolean(options.json);
-      const dryRun = Boolean(options.dryRun);
-      const target = options.target as TargetId;
-      if (!(target in TARGET_ADAPTERS)) fail('invalid_target', `Unknown target: ${target}.`);
-      const plan = TARGET_ADAPTERS[target].remove(
-        options.provider,
-        options.model,
-        Boolean(options.removeProvider),
-        targetOptionsFrom(options),
-      );
-      applyChangePlan(plan, dryRun);
-      if (json) printPlanJson(plan, dryRun);
-      else printPlan(plan, dryRun);
-    });
+    .option('--json', 'Print machine-readable JSON');
+  withTargetOptions(command).action((options) => {
+    const json = Boolean(options.json);
+    const dryRun = Boolean(options.dryRun);
+    const target = options.target as TargetId;
+    if (!(target in TARGET_ADAPTERS)) fail('invalid_target', `Unknown target: ${target}.`);
+    const plan = TARGET_ADAPTERS[target].remove(
+      options.provider,
+      options.model,
+      Boolean(options.removeProvider),
+      targetOptionsFrom(options),
+    );
+    applyChangePlan(plan, dryRun);
+    if (json) printPlanJson(plan, dryRun);
+    else printPlan(plan, dryRun);
+  });
 }
 
 function providersCommand(): void {
@@ -374,11 +387,12 @@ function providersCommand(): void {
     .description('List providers from models.dev')
     .option('--search <text>', 'Filter by ID or name')
     .option('--limit <count>', 'Maximum results (default 50, max 500)')
+    .option('--refresh', 'Bypass the cached models.dev catalog')
     .option('--json', 'Print machine-readable JSON')
     .action(async (options) => {
       const limit = parsePositiveInt(options.limit, '--limit') ?? 50;
       if (limit > 500) fail('invalid_number', '--limit must not exceed 500.');
-      const catalog = await fetchModelsDev(MODELS_DEV_URL);
+      const catalog = await fetchModelsDev(MODELS_DEV_URL, { refresh: Boolean(options.refresh) });
       const search = options.search?.toLowerCase();
       const providers = catalog.providers.filter(
         (provider) => !search || provider.id.toLowerCase().includes(search) || provider.name.toLowerCase().includes(search),
@@ -408,11 +422,12 @@ function modelsCommand(): void {
     .option('--search <text>', 'Filter by model ID or name')
     .option('--tool-call-only', 'Only show models marked as supporting tool calls')
     .option('--limit <count>', 'Maximum results (default 100, max 1000)')
+    .option('--refresh', 'Bypass the cached models.dev catalog')
     .option('--json', 'Print machine-readable JSON')
     .action(async (providerId, options) => {
       const limit = parsePositiveInt(options.limit, '--limit') ?? 100;
       if (limit > 1000) fail('invalid_number', '--limit must not exceed 1000.');
-      const catalog = await fetchModelsDev(MODELS_DEV_URL);
+      const catalog = await fetchModelsDev(MODELS_DEV_URL, { refresh: Boolean(options.refresh) });
       const provider = findProvider(catalog, providerId);
       const search = options.search?.toLowerCase();
       const models = Object.values(provider.models).filter(
@@ -476,21 +491,13 @@ program
   .description('Check target CLIs and configuration files')
   .option('--json', 'Print machine-readable JSON')
   .action(async (options) => { await runDoctor(Boolean(options.json)); });
-program
-  .command('tui')
-  .description('Launch the interactive terminal UI (default command)')
-  .option('--copilot-config <path>', 'Override Copilot providers.json path')
-  .option('--qwen-settings <path>', 'Override Qwen settings.json path')
-  .option('--codex-config <path>', 'Override Codex config.toml path')
-  .option('--kimi-config <path>', 'Override Kimi Code config.toml path')
-  .option('--pi-models <path>', 'Override Pi models.json path')
-  .option('--pi-settings <path>', 'Override Pi settings.json path')
-  .option('--step-models <path>', 'Override Step Code models.json path')
-  .option('--step-config <path>', 'Override Step Code config.toml path')
-  .option('--claude-settings <path>', 'Override Claude Code settings.json path')
-  .action(async (options) => {
-    await runTui(targetOptionsFrom(options));
-  });
+withTargetOptions(
+  program
+    .command('tui')
+    .description('Launch the interactive terminal UI (default command)'),
+).action(async (options) => {
+  await runTui(targetOptionsFrom(options));
+});
 addCommand();
 listCommand();
 removeCommand();
@@ -503,5 +510,5 @@ if (process.argv.length <= 2) {
 }
 
 program.parseAsync(process.argv).catch((error) => {
-  emitError(error);
+  emitError(error, process.argv.includes('--json'));
 });

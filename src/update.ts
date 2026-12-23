@@ -67,10 +67,16 @@ export function compareVersions(left: string, right: string): number {
 
 export async function fetchLatestRelease(fetchImpl: Fetch = fetch): Promise<Release> {
   const apiUrl = validateHttpUrl(process.env.OH_MY_CLI_RELEASE_API_URL ?? DEFAULT_RELEASE_API_URL);
+  const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'oh-my-cli-updater',
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
   let response: Response;
   try {
     response = await fetchImpl(apiUrl, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'oh-my-cli-updater' },
+      headers,
       signal: AbortSignal.timeout(30_000),
     });
   } catch (error) {

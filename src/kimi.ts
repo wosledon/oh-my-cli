@@ -48,7 +48,7 @@ export function listKimiModels(filePath = kimiConfigPath()): ConfiguredModel[] {
 }
 
 export function addKimiModel(input: AddModelInput, filePath = kimiConfigPath()): ChangePlan {
-  const { raw } = readTomlFile(filePath, true);
+  const { raw, data } = readTomlFile(filePath, true);
   const id = providerId(input);
   const alias = modelAlias(input);
   const providerTable = `providers.${quoteTomlKey(id)}`;
@@ -56,15 +56,21 @@ export function addKimiModel(input: AddModelInput, filePath = kimiConfigPath()):
   let next = setTableToml(raw, providerTable, 'type', kimiType(input.protocol));
   next = setTableToml(next, providerTable, 'base_url', validateHttpUrl(input.baseUrl));
   if (input.providerDisplayName) next = setTableToml(next, providerTable, 'display_name', input.providerDisplayName);
-  if (input.credential.kind === 'env' && input.credential.envName) {
-    next = setTableToml(next, providerTable, 'api_key_env', input.credential.envName);
-    next = removeTableTomlKey(next, providerTable, 'api_key');
-  } else if (input.credential.kind === 'inline') {
-    next = setTableToml(next, providerTable, 'api_key', input.credential.value ?? '');
-    next = removeTableTomlKey(next, providerTable, 'api_key_env');
-  } else {
-    next = removeTableTomlKey(next, providerTable, 'api_key');
-    next = removeTableTomlKey(next, providerTable, 'api_key_env');
+  const providers = isRecord(data.providers) ? data.providers : {};
+  const existingProvider = isRecord(providers[id]) ? providers[id] as Record<string, unknown> : {};
+  const hasExistingCredential = Boolean(existingProvider.api_key || existingProvider.api_key_env);
+  const shouldApplyCredential = input.credential.explicit || (!hasExistingCredential && input.credential.kind !== 'none');
+  if (shouldApplyCredential) {
+    if (input.credential.kind === 'env' && input.credential.envName) {
+      next = setTableToml(next, providerTable, 'api_key_env', input.credential.envName);
+      next = removeTableTomlKey(next, providerTable, 'api_key');
+    } else if (input.credential.kind === 'inline') {
+      next = setTableToml(next, providerTable, 'api_key', input.credential.value ?? '');
+      next = removeTableTomlKey(next, providerTable, 'api_key_env');
+    } else {
+      next = removeTableTomlKey(next, providerTable, 'api_key');
+      next = removeTableTomlKey(next, providerTable, 'api_key_env');
+    }
   }
   next = setTableToml(next, modelTable, 'provider', id);
   next = setTableToml(next, modelTable, 'model', input.model);
