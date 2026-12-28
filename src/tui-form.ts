@@ -1,6 +1,6 @@
 import os from 'node:os';
 import type { TargetStatus } from './detect.js';
-import { tr } from './i18n.js';
+import { t, tr } from './i18n.js';
 import { inferProtocol, protocolsForTarget, resolveBaseUrl, validateProtocol } from './mapping.js';
 import { modelEffortLevels, modelHasVision } from './models-dev.js';
 import type { TargetOptions } from './registry.js';
@@ -157,41 +157,41 @@ export function fieldsFor(target: TargetId, source: 'models.dev' | 'manual', rea
   const fields: Field[] = [
     {
       key: 'provider',
-      label: tr('Provider ID', '供应商 ID'),
+      label: t('provider-id'),
       placeholder: target === 'claude' ? 'anthropic' : 'openrouter',
       ...(target === 'claude' ? { choice: ['anthropic'] } : {}),
     },
   ];
   if (source === 'manual') {
-    fields.push({ key: 'modelId', label: tr('Model ID', '模型 ID'), placeholder: 'qwen3-coder' });
+    fields.push({ key: 'modelId', label: t('model-id'), placeholder: 'qwen3-coder' });
   }
   fields.push(
-    { key: 'baseUrl', label: tr('Base URL', '接口地址'), placeholder: 'https://example.com/v1' },
+    { key: 'baseUrl', label: t('base-url'), placeholder: 'https://example.com/v1' },
     {
       key: 'credentialMode',
-      label: tr('API key source', '密钥来源'),
+      label: t('api-key-source'),
       placeholder: 'env',
       choice: ['env', 'inline', 'none'],
-      choiceLabels: [tr('env var', '环境变量'), tr('paste key', '粘贴密钥'), tr('no auth', '无认证')],
+      choiceLabels: [t('env-var'), t('paste-key'), t('no-auth')],
     },
-    { key: 'credentialValue', label: tr('API key environment variable', '密钥环境变量'), placeholder: 'MY_API_KEY', secret: true },
-    { key: 'providerDisplayName', label: tr('Provider display name', '供应商显示名'), placeholder: 'OpenRouter', advanced: true },
-    { key: 'protocol', label: tr('Protocol', '协议'), placeholder: 'openai', choice: protocolsForTarget(target), advanced: true },
+    { key: 'credentialValue', label: t('api-key-environment-variable'), placeholder: 'MY_API_KEY', secret: true },
+    { key: 'providerDisplayName', label: t('provider-display-name'), placeholder: 'OpenRouter', advanced: true },
+    { key: 'protocol', label: t('protocol'), placeholder: 'openai', choice: protocolsForTarget(target), advanced: true },
   );
   if (source === 'manual') {
     fields.push(
-      { key: 'modelDisplayName', label: tr('Model display name', '模型显示名'), placeholder: 'Qwen3 Coder', advanced: true },
-      { key: 'contextWindow', label: tr('Context window', '上下文窗口'), placeholder: '128000', advanced: true },
-      { key: 'outputLimit', label: tr('Output limit', '输出限制'), placeholder: '8192', advanced: true },
-      { key: 'vision', label: tr('Vision support', '视觉支持'), placeholder: 'true', choice: ['true', 'false'], advanced: true },
-      { key: 'tools', label: tr('Tool calling', '工具调用'), placeholder: 'true', choice: ['true', 'false'], advanced: true },
-      { key: 'reasoning', label: tr('Reasoning support', '推理支持'), placeholder: 'false', choice: ['true', 'false'], advanced: true },
+      { key: 'modelDisplayName', label: t('model-display-name'), placeholder: 'Qwen3 Coder', advanced: true },
+      { key: 'contextWindow', label: t('context-window'), placeholder: '128000', advanced: true },
+      { key: 'outputLimit', label: t('output-limit'), placeholder: '8192', advanced: true },
+      { key: 'vision', label: t('vision-support'), placeholder: 'true', choice: ['true', 'false'], advanced: true },
+      { key: 'tools', label: t('tool-calling'), placeholder: 'true', choice: ['true', 'false'], advanced: true },
+      { key: 'reasoning', label: t('reasoning-support'), placeholder: 'false', choice: ['true', 'false'], advanced: true },
     );
   }
   if (reasoningEfforts.length > 0) {
     fields.push({
       key: 'reasoningEffort',
-      label: tr('Reasoning effort', '推理强度'),
+      label: t('reasoning-effort'),
       placeholder: 'default',
       choice: reasoningEfforts,
       advanced: true,
@@ -199,7 +199,7 @@ export function fieldsFor(target: TargetId, source: 'models.dev' | 'manual', rea
   }
   fields.push({
     key: 'setDefault',
-    label: tr('Set as default model', '设为默认模型'),
+    label: t('set-as-default-model'),
     placeholder: String(target === 'codex'),
     choice: target === 'codex' ? ['true'] : ['true', 'false'],
     advanced: true,
@@ -232,9 +232,9 @@ export function credentialFocusIndex(target: TargetId, values: FormValues, sourc
 }
 
 export function validateForm(target: TargetId, values: FormValues, source: 'models.dev' | 'manual'): string | null {
-  if (!values.provider.trim()) return tr('Provider ID is required.', '请填写供应商 ID。');
-  if (source === 'manual' && !values.modelId.trim()) return tr('Model ID is required.', '请填写模型 ID。');
-  if (!values.baseUrl.trim()) return tr('Base URL is required.', '请填写接口地址。');
+  if (!values.provider.trim()) return t('provider-id-is-required');
+  if (source === 'manual' && !values.modelId.trim()) return t('model-id-is-required');
+  if (!values.baseUrl.trim()) return t('base-url-is-required');
   try {
     validateHttpUrl(values.baseUrl);
   } catch (error) {
@@ -253,11 +253,11 @@ export function validateForm(target: TargetId, values: FormValues, source: 'mode
     }
   }
   if (values.credentialMode === 'inline' && !values.keepExistingCredential && !values.inlineKey.trim()) {
-    return tr('API key is required in inline mode.', '粘贴密钥模式下必须填写 API Key。');
+    return t('api-key-is-required-in-inline-mode');
   }
   for (const [key, label] of [
-    ['contextWindow', tr('Context window', '上下文窗口')],
-    ['outputLimit', tr('Output limit', '输出限制')],
+    ['contextWindow', t('context-window')],
+    ['outputLimit', t('output-limit')],
   ] as const) {
     if (!values[key].trim()) continue;
     if (!Number.isInteger(Number(values[key])) || Number(values[key]) <= 0) {

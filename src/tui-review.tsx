@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import React from 'react';
 import { applyEdits, modify } from 'jsonc-parser';
 import { Box, Text } from 'ink';
-import { tr } from './i18n.js';
+import { t } from './i18n.js';
 import { useTheme } from './tui-ui.js';
 import { compactPath } from './tui-form.js';
 import type { ChangePlan, FileChange } from './types.js';
@@ -50,7 +50,7 @@ function diffLines(before: string, after: string): DiffLine[] {
     leftEnd -= 1;
     rightEnd -= 1;
   }
-  if (start === left.length && start === right.length) return [{ kind: ' ', text: tr('(no content changes)', '（内容无变化）') }];
+  if (start === left.length && start === right.length) return [{ kind: ' ', text: t('no-content-changes') }];
   const lines: DiffLine[] = [];
   for (let index = Math.max(0, start - 2); index < start; index += 1) lines.push({ kind: ' ', text: left[index]! });
   for (let index = start; index < leftEnd; index += 1) lines.push({ kind: '-', text: left[index]! });
@@ -66,7 +66,7 @@ export function ReviewChanges({ plans }: { plans: ChangePlan[] }): React.ReactEl
   return (
     <Box flexDirection="column" marginTop={1}>
       <Text color={theme.muted} bold>
-        {tr('Planned file changes (redacted)', '计划文件变更（已脱敏）')}
+        {t('planned-file-changes-redacted')}
       </Text>
       {changes.map(({ selector, change }, index) => {
         const { before, after } = changeContent(change);

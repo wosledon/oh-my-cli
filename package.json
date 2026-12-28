@@ -28,6 +28,7 @@
     "test": "tsx --test tests/*.test.ts tests/*.test.tsx",
     "test:coverage": "tsx --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=70 --test-coverage-functions=80 tests/*.test.ts tests/*.test.tsx",
     "lint": "biome lint src tests",
+    "lint:i18n": "node --import tsx scripts/check-i18n.mjs",
     "format": "biome format --write src tests",
     "format:check": "biome format src tests",
     "start": "tsx src/cli.ts",

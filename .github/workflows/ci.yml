@@ -26,6 +26,7 @@ jobs:
         if: runner.os == 'Linux'
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -config-file actionlint.yaml
       - run: npm run lint
+      - run: npm run lint:i18n
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm run test:coverage
