@@ -1,6 +1,6 @@
 {
   "name": "@wosledon/oh-my-cli",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "Interactive TUI and CLI for adding models from models.dev or manual configuration to local coding CLIs",
   "type": "module",
   "bin": {

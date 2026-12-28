@@ -22,7 +22,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:coverage
       - name: Lint workflows
-        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -config-file actionlint.yaml
       - name: Verify tag matches package version
         run: node -e "const p=require('./package.json'); if(process.env.GITHUB_REF_NAME !== 'v'+p.version) throw new Error('Tag must be v'+p.version)"
 
