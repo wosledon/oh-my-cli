@@ -7,6 +7,37 @@ import { render } from 'ink-testing-library';
 import { ReviewChanges } from '../src/tui-review.js';
 import type { ChangePlan } from '../src/types.js';
 
+test('review collapses file diffs by default', () => {
+  const plan: ChangePlan = {
+    target: 'copilot',
+    action: 'add',
+    warnings: [],
+    changes: [{ kind: 'json', path: 'providers.json', after: { token: 'secret' } }],
+  };
+  const { lastFrame, unmount } = render(<ReviewChanges plans={[plan]} />);
+  try {
+    assert.match(lastFrame() ?? '', /providers\.json/);
+    assert.doesNotMatch(lastFrame() ?? '', /<redacted>/);
+  } finally {
+    unmount();
+  }
+});
+
+test('review offers more lines for long diffs', () => {
+  const plan: ChangePlan = {
+    target: 'copilot',
+    action: 'add',
+    warnings: [],
+    changes: [{ kind: 'text', path: 'config.txt', after: Array.from({ length: 100 }, (_, index) => `line ${index}`).join('\n') }],
+  };
+  const { lastFrame, unmount } = render(<ReviewChanges plans={[plan]} defaultExpanded />);
+  try {
+    assert.match(lastFrame() ?? '', /Show more/);
+  } finally {
+    unmount();
+  }
+});
+
 test('review renders a redacted file diff', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oh-my-cli-review-'));
   try {
@@ -19,7 +50,7 @@ test('review renders a redacted file diff', () => {
       warnings: [],
       changes: [{ kind: 'json', path: file, after: { token: 'new-secret', keep: false } }],
     };
-    const { lastFrame, unmount } = render(<ReviewChanges plans={[plan]} />);
+    const { lastFrame, unmount } = render(<ReviewChanges plans={[plan]} defaultExpanded />);
     try {
       assert.match(lastFrame() ?? '', /Planned file changes/);
       assert.match(lastFrame() ?? '', /<redacted>/);

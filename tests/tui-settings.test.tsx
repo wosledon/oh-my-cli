@@ -106,6 +106,39 @@ test('TUI confirms before leaving a dirty configuration form', async () => {
   }
 });
 
+test('TUI manage can set a model as the default', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oh-my-cli-tui-default-'));
+  const config = path.join(directory, 'providers.json');
+  const settings = path.join(directory, 'settings.json');
+  const previousSettings = process.env.OH_MY_CLI_COPILOT_SETTINGS;
+  process.env.OH_MY_CLI_COPILOT_SETTINGS = settings;
+  fs.writeFileSync(
+    config,
+    JSON.stringify({
+      providers: [{ name: 'alpha', type: 'openai', baseUrl: 'https://alpha.test/v1' }],
+      models: [{ id: 'old-model', provider: 'alpha' }],
+    }),
+    'utf8',
+  );
+  const { lastFrame, stdin, unmount } = render(<TuiApp options={{ copilotConfig: config }} detector={detector} />);
+  try {
+    await waitForFrame(lastFrame, /Alpha|alpha/);
+    stdin.write('m');
+    await waitForFrame(lastFrame, /Registered models/);
+    stdin.write('\u001B[B');
+    await tick();
+    stdin.write('d');
+    await waitForFrame(lastFrame, /Default model set to alpha\/old-model/);
+    await waitForFrame(lastFrame, /\[Default\]/);
+    assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).model, 'alpha/old-model');
+  } finally {
+    unmount();
+    if (previousSettings === undefined) delete process.env.OH_MY_CLI_COPILOT_SETTINGS;
+    else process.env.OH_MY_CLI_COPILOT_SETTINGS = previousSettings;
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('TUI shows a resize prompt instead of clipping a tiny terminal', async () => {
   const { lastFrame, stdout, unmount } = render(<TuiApp options={{}} detector={detector} />);
   try {
@@ -171,7 +204,7 @@ test('TUI saves the selected reasoning effort for a manual model', async () => {
     stdin.write('\u001B[B');
     await tick();
     stdin.write('custom-model');
-    await tick();
+    await waitForFrame(lastFrame, /Model ID \*/);
     stdin.write('\u001B[B');
     await tick();
     stdin.write('https://example.com/v1');
@@ -195,6 +228,9 @@ test('TUI saves the selected reasoning effort for a manual model', async () => {
     stdin.write('\u0013');
     await tick();
     await waitForFrame(lastFrame, /Effort\s+high/);
+    stdin.write('c');
+    await waitForFrame(lastFrame, /All settings/);
+    assert.doesNotMatch(lastFrame() ?? '', /Provider/);
     stdin.write('\r');
     await tick();
     await tick();

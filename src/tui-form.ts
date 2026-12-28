@@ -231,29 +231,34 @@ export function credentialFocusIndex(target: TargetId, values: FormValues, sourc
   );
 }
 
-export function validateForm(target: TargetId, values: FormValues, source: 'models.dev' | 'manual'): string | null {
-  if (!values.provider.trim()) return t('provider-id-is-required');
-  if (source === 'manual' && !values.modelId.trim()) return t('model-id-is-required');
-  if (!values.baseUrl.trim()) return t('base-url-is-required');
+export interface FormError {
+  field?: keyof FormValues;
+  message: string;
+}
+
+export function validateFormDetailed(target: TargetId, values: FormValues, source: 'models.dev' | 'manual'): FormError | null {
+  if (!values.provider.trim()) return { field: 'provider', message: t('provider-id-is-required') };
+  if (source === 'manual' && !values.modelId.trim()) return { field: 'modelId', message: t('model-id-is-required') };
+  if (!values.baseUrl.trim()) return { field: 'baseUrl', message: t('base-url-is-required') };
   try {
     validateHttpUrl(values.baseUrl);
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return { field: 'baseUrl', message: error instanceof Error ? error.message : String(error) };
   }
   try {
     validateProtocol(target, values.protocol as Protocol);
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return { field: 'protocol', message: error instanceof Error ? error.message : String(error) };
   }
   if (values.credentialMode === 'env' && !values.keepExistingCredential) {
     try {
       validateEnvName(values.credentialValue.trim());
     } catch (error) {
-      return error instanceof Error ? error.message : String(error);
+      return { field: 'credentialValue', message: error instanceof Error ? error.message : String(error) };
     }
   }
   if (values.credentialMode === 'inline' && !values.keepExistingCredential && !values.inlineKey.trim()) {
-    return t('api-key-is-required-in-inline-mode');
+    return { field: 'inlineKey', message: t('api-key-is-required-in-inline-mode') };
   }
   for (const [key, label] of [
     ['contextWindow', t('context-window')],
@@ -261,8 +266,12 @@ export function validateForm(target: TargetId, values: FormValues, source: 'mode
   ] as const) {
     if (!values[key].trim()) continue;
     if (!Number.isInteger(Number(values[key])) || Number(values[key]) <= 0) {
-      return tr(`${label} must be a positive integer.`, `${label}必须是正整数。`);
+      return { field: key, message: tr(`${label} must be a positive integer.`, `${label}必须是正整数。`) };
     }
   }
   return null;
+}
+
+export function validateForm(target: TargetId, values: FormValues, source: 'models.dev' | 'manual'): string | null {
+  return validateFormDetailed(target, values, source)?.message ?? null;
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.7 - 2026-12-28
+
+### Added
+
+- Sticky action bars and scroll-position indicators for long TUI pages.
+- Dirty-field markers, inline validation, and Changed only review filtering.
+- Collapsible file diffs with addition/removal counts and Show more/less controls.
+- In-TUI help with live language and theme switching.
+- Default-model badges and a `d` shortcut for setting a registered model as default.
+- More compact registered-model previews and updated manual acceptance checks.
+
 ## 0.4.6 - 2026-12-28
 
 ### Fixed

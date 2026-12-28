@@ -1,9 +1,9 @@
 import fs from 'node:fs';
-import React from 'react';
+import React, { useState } from 'react';
 import { applyEdits, modify } from 'jsonc-parser';
 import { Box, Text } from 'ink';
 import { t } from './i18n.js';
-import { useTheme } from './tui-ui.js';
+import { MouseArea, useTheme } from './tui-ui.js';
 import { compactPath } from './tui-form.js';
 import type { ChangePlan, FileChange } from './types.js';
 import { expandHome, redactText, redactValue } from './util.js';
@@ -56,11 +56,28 @@ function diffLines(before: string, after: string): DiffLine[] {
   for (let index = start; index < leftEnd; index += 1) lines.push({ kind: '-', text: left[index]! });
   for (let index = start; index < rightEnd; index += 1) lines.push({ kind: '+', text: right[index]! });
   for (let index = leftEnd; index < Math.min(left.length, leftEnd + 2); index += 1) lines.push({ kind: ' ', text: left[index]! });
-  return lines.slice(0, 80);
+  return lines;
 }
 
-export function ReviewChanges({ plans }: { plans: ChangePlan[] }): React.ReactElement | null {
+export function ReviewChanges({
+  plans,
+  defaultExpanded = false,
+}: {
+  plans: ChangePlan[];
+  defaultExpanded?: boolean;
+}): React.ReactElement | null {
   const theme = useTheme();
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(defaultExpanded ? ['*'] : []));
+  const [showAll, setShowAll] = useState<Set<string>>(new Set());
+  const toggle = (key: string, setter: React.Dispatch<React.SetStateAction<Set<string>>>) => {
+    setter((current) => {
+      const next = new Set(current);
+      if (next.has(key) || next.has('*')) next.delete(key);
+      else next.add(key);
+      if (next.has('*')) next.delete('*');
+      return next;
+    });
+  };
   const changes = plans.flatMap((plan) => plan.changes.map((change) => ({ selector: plan.selector, change })));
   if (changes.length === 0) return null;
   return (
@@ -70,17 +87,39 @@ export function ReviewChanges({ plans }: { plans: ChangePlan[] }): React.ReactEl
       </Text>
       {changes.map(({ selector, change }, index) => {
         const { before, after } = changeContent(change);
+        const key = `${selector ?? 'change'}-${change.path}-${index}`;
+        const lines = diffLines(before, after);
+        const isExpanded = expanded.has(key) || expanded.has('*');
+        const allLines = showAll.has(key);
+        const added = lines.filter((line) => line.kind === '+').length;
+        const removed = lines.filter((line) => line.kind === '-').length;
         return (
-          <Box key={`${selector ?? 'change'}-${change.path}-${index}`} flexDirection="column" marginTop={1}>
-            <Text color={theme.accent}>
-              {compactPath(change.path)}
-              {selector ? ` · ${selector}` : ''}
-            </Text>
-            {diffLines(before, after).map((line, lineIndex) => (
-              <Text key={lineIndex} color={line.kind === '+' ? theme.green : line.kind === '-' ? theme.red : theme.faint}>
-                {line.kind} {line.text}
-              </Text>
-            ))}
+          <Box key={key} flexDirection="column" marginTop={1}>
+            <MouseArea id={`review-file-${index}`} compact onSelect={() => toggle(key, setExpanded)}>
+              <Box justifyContent="space-between" columnGap={1}>
+                <Text color={theme.accent}>
+                  {isExpanded ? '▾' : '▸'} {compactPath(change.path)}
+                  {selector ? ` · ${selector}` : ''}
+                </Text>
+                <Text color={theme.faint}>
+                  +{added} -{removed}
+                </Text>
+              </Box>
+            </MouseArea>
+            {isExpanded ? (
+              <>
+                {(allLines ? lines : lines.slice(0, 80)).map((line, lineIndex) => (
+                  <Text key={lineIndex} color={line.kind === '+' ? theme.green : line.kind === '-' ? theme.red : theme.faint}>
+                    {line.kind} {line.text}
+                  </Text>
+                ))}
+                {lines.length > 80 ? (
+                  <MouseArea id={`review-more-${index}`} compact onSelect={() => toggle(key, setShowAll)}>
+                    <Text color={theme.accent}>{allLines ? t('show-less') : t('show-more')}</Text>
+                  </MouseArea>
+                ) : null}
+              </>
+            ) : null}
           </Box>
         );
       })}

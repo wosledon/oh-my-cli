@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Box, Text, measureElement, useInput } from 'ink';
 import { createTheme, type MouseAreaMetrics, type Theme } from './tui-theme.js';
+import { t } from './i18n.js';
 
 export const ThemeContext = React.createContext<Theme>(createTheme('dark'));
 export function useTheme(): Theme {
@@ -12,7 +13,8 @@ export const WheelContext = React.createContext<React.MutableRefObject<((delta: 
 export const ScrollOffsetContext = React.createContext(0);
 const ScrollIntoViewContext = React.createContext<((target: { y: number; height: number }) => void) | null>(null);
 
-export function ScrollView({ children }: { children: React.ReactNode }) {
+export function ScrollView({ children, footer }: { children: React.ReactNode; footer?: React.ReactNode }) {
+  const theme = useTheme();
   const viewportRef = useRef<React.ElementRef<typeof Box>>(null);
   const contentRef = useRef<React.ElementRef<typeof Box>>(null);
   const wheel = React.useContext(WheelContext);
@@ -56,10 +58,26 @@ export function ScrollView({ children }: { children: React.ReactNode }) {
   return (
     <ScrollIntoViewContext.Provider value={scrollIntoView}>
       <ScrollOffsetContext.Provider value={offset}>
-        <Box ref={viewportRef} flexDirection="column" flexGrow={1} overflowY="hidden">
-          <Box ref={contentRef} flexDirection="column" flexShrink={0} contentOffsetY={offset}>
-            {children}
+        <Box flexDirection="column" flexGrow={1}>
+          <Box ref={viewportRef} flexDirection="column" flexGrow={1} overflowY="hidden">
+            <Box ref={contentRef} flexDirection="column" flexShrink={0} contentOffsetY={offset}>
+              {children}
+            </Box>
           </Box>
+          {maxOffset > 0 ? (
+            <Box height={1} paddingX={1} justifyContent="space-between">
+              <Text color={offset > 0 ? theme.accent : theme.faint}>↑ {t('more')}</Text>
+              <Text color={theme.faint}>
+                {offset} / {maxOffset}
+              </Text>
+              <Text color={offset < maxOffset ? theme.accent : theme.faint}>{t('more')} ↓</Text>
+            </Box>
+          ) : null}
+          {footer ? (
+            <Box borderTop borderColor={theme.border} paddingX={1}>
+              {footer}
+            </Box>
+          ) : null}
         </Box>
       </ScrollOffsetContext.Provider>
     </ScrollIntoViewContext.Provider>

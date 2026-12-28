@@ -38,7 +38,11 @@ For each environment:
 - [ ] Advanced fields scroll into view when focused.
 - [ ] Leaving a dirty form asks for confirmation.
 - [ ] Review shows capabilities, redacted file changes, and warnings.
+- [ ] Review supports Changed only and collapsible file diffs with Show more/less.
+- [ ] Primary actions remain visible while scrolling, and the scroll position is shown.
 - [ ] Applying a model succeeds and shows the written files and optional backup ID.
+- [ ] `?` opens help; `l` and `t` switch language and theme without restarting.
+- [ ] `d` sets a registered model as default and displays the default badge.
 - [ ] Editing a registered model preserves unspecified capabilities and credentials.
 - [ ] Deleting a model or provider requires confirmation and refreshes the registered list.
 

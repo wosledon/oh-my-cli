@@ -3,8 +3,9 @@ import { Box, Text, render, useApp, useInput, useStdin, useWindowSize } from 'in
 import Spinner from 'ink-spinner';
 import { applyChangePlansWithRollback } from './change.js';
 import { detectTargets, type TargetStatus } from './detect.js';
+import { defaultModelSelector } from './defaults.js';
 import { OhMyCliError } from './errors.js';
-import { t, tr } from './i18n.js';
+import { currentLocale, t, tr } from './i18n.js';
 import { COPILOT_REASONING_EFFORTS, fetchModelsDev, modelEffortLevels, modelHasVision, type ModelsDevCatalog } from './models-dev.js';
 import { TARGET_ADAPTERS, type TargetOptions } from './registry.js';
 import { targetMetadata } from './targets.js';
@@ -12,6 +13,8 @@ import { SearchPicker } from './tui-components.js';
 import { SourcePage } from './tui-source.js';
 import { ConfigForm } from './tui-config.js';
 import { DonePanel } from './tui-done.js';
+import { ConfigActions, DeleteActions, DoneActions, ReviewActions, SourceActions } from './tui-actions.js';
+import { HelpPanel } from './tui-help.js';
 import {
   compactPath,
   credentialFocusIndex,
@@ -19,16 +22,17 @@ import {
   formFromConfiguredModel,
   optionsForDetectedTarget,
   previewRegisteredEntries,
-  validateForm,
+  validateFormDetailed,
   visibleFieldsFor,
   type Field,
+  type FormError,
   type FormValues,
   type RegisteredDeleteTarget,
   type Step,
 } from './tui-form.js';
 import { useMouseInput } from './tui-mouse.js';
 import { buildAddInputs } from './tui-add.js';
-import { createTheme, type MouseAreaMetrics } from './tui-theme.js';
+import { createTheme, resolveThemeName, type MouseAreaMetrics, type ThemeName } from './tui-theme.js';
 import { KeyHint, MouseArea, MouseRegistryContext, Panel, ScrollView, SummaryRow, ThemeContext, WheelContext } from './tui-ui.js';
 import { ReviewChanges } from './tui-review.js';
 import type { AddModelInput, ChangePlan, ConfiguredModel, ModelsDevProvider, TargetId } from './types.js';
@@ -44,7 +48,10 @@ export function TuiApp({
   catalogLoader?: typeof fetchModelsDev;
 }) {
   const { exit } = useApp();
-  const theme = createTheme();
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [locale, setLocale] = useState(currentLocale);
+  const [themeName, setThemeName] = useState<ThemeName>(resolveThemeName);
+  const theme = createTheme(themeName);
   const { stdin } = useStdin();
   const { columns, rows } = useWindowSize();
   const mouseRegistry = useRef(new Map<string, MouseAreaMetrics>());
@@ -56,6 +63,7 @@ export function TuiApp({
   const detectedTargetsRef = useRef<TargetStatus[]>([]);
   const [detecting, setDetecting] = useState(true);
   const [registeredModels, setRegisteredModels] = useState<ConfiguredModel[]>([]);
+  const [defaultSelector, setDefaultSelector] = useState<string>();
   const [registeredError, setRegisteredError] = useState<string>();
   const [manageSearch, setManageSearch] = useState('');
   const [manageCursor, setManageCursor] = useState(0);
@@ -77,7 +85,7 @@ export function TuiApp({
   const [form, setForm] = useState<FormValues>(() => defaultForm('copilot'));
   const [fieldIndex, setFieldIndex] = useState(0);
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [formError, setFormError] = useState<string>();
+  const [formError, setFormError] = useState<FormError>();
   const [working, setWorking] = useState(false);
   const [result, setResult] = useState<string>();
   const [tuiError, setTuiError] = useState<string>();
@@ -86,8 +94,9 @@ export function TuiApp({
   const [reviewPlans, setReviewPlans] = useState<ChangePlan[]>([]);
   const [backupId, setBackupId] = useState<string>();
   const [editMode, setEditMode] = useState(false);
-  const [formBaseline, setFormBaseline] = useState(() => JSON.stringify(defaultForm('copilot')));
+  const [formBaseline, setFormBaseline] = useState<FormValues>(() => defaultForm('copilot'));
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [changedOnly, setChangedOnly] = useState(false);
 
   const loadCatalog = useCallback(async () => {
     setLoading(true);
@@ -108,6 +117,7 @@ export function TuiApp({
       try {
         const models = TARGET_ADAPTERS[value].list(listOptions);
         setRegisteredModels(models);
+        setDefaultSelector(defaultModelSelector(value, listOptions));
         setRegisteredError(undefined);
         setDetectedTargets((current) =>
           current.map((item) =>
@@ -175,9 +185,32 @@ export function TuiApp({
     };
   }, [options, detector]);
 
+  function cycleLocale(): void {
+    const next = locale === 'en' ? 'zh' : 'en';
+    process.env.OH_MY_CLI_LANG = next;
+    setLocale(next);
+  }
+
+  function cycleTheme(): void {
+    const order: ThemeName[] = ['dark', 'light', 'high-contrast', 'none'];
+    const next = order[(order.indexOf(themeName) + 1) % order.length]!;
+    process.env.OH_MY_CLI_THEME = next;
+    setThemeName(next);
+  }
+
   useInput((input, key) => {
     if (key.ctrl && input === 'c') {
       exit();
+      return;
+    }
+    if (helpOpen) {
+      if (key.escape || input === '?') setHelpOpen(false);
+      else if (input === 'l') cycleLocale();
+      else if (input === 't') cycleTheme();
+      return;
+    }
+    if (input === '?') {
+      setHelpOpen(true);
       return;
     }
     if (confirmLeave) {
@@ -338,6 +371,10 @@ export function TuiApp({
         setActionCursor((current) => Math.min(1, current + 1));
         return;
       }
+      if (input === 'c') {
+        setChangedOnly((current) => !current);
+        return;
+      }
       if (key.escape || input === 'e') {
         editConfiguration();
         return;
@@ -389,20 +426,28 @@ export function TuiApp({
           provider: group.provider,
           label: group.displayName ?? group.provider,
           hint: tr(`${group.models.length} models · enter to delete provider`, `${group.models.length} 个模型 · enter 删除供应商`),
+          isDefault: false,
         },
-        ...models.map((model) => ({
-          id: `model:${group.provider}/${model.model}`,
-          kind: 'model' as const,
-          provider: group.provider,
-          model: model.model,
-          label: model.displayName ?? model.model,
-          hint: tr(`${model.model} · ${model.protocol} · enter to delete model`, `${model.model} · ${model.protocol} · enter 删除模型`),
-        })),
+        ...models.map((model) => {
+          const isDefault = model.selector === defaultSelector || model.model === defaultSelector;
+          return {
+            id: `model:${group.provider}/${model.model}`,
+            kind: 'model' as const,
+            provider: group.provider,
+            model: model.model,
+            label: model.displayName ?? model.model,
+            hint: `${tr(`${model.model} · ${model.protocol} · enter to delete model`, `${model.model} · ${model.protocol} · enter 删除模型`)}${isDefault ? ` · ${t('default')}` : ''}`,
+            isDefault,
+          };
+        }),
       ];
     });
-  }, [registeredGroups, manageSearch]);
+  }, [registeredGroups, manageSearch, defaultSelector]);
 
-  const manageItems = useMemo(() => manageEntries.map(({ id, label, hint }) => ({ id, label, hint })), [manageEntries]);
+  const manageItems = useMemo(
+    () => manageEntries.map(({ id, label, hint, isDefault }) => ({ id, label, hint, isDefault })),
+    [manageEntries],
+  );
   const manageEntryById = useMemo(() => new Map(manageEntries.map((entry) => [entry.id, entry])), [manageEntries]);
 
   const providerItems = useMemo(() => {
@@ -455,7 +500,7 @@ export function TuiApp({
     setRegisteredCursor(0);
     setTarget(value);
     setForm(nextForm);
-    setFormBaseline(JSON.stringify(nextForm));
+    setFormBaseline(nextForm);
     setEditMode(false);
     setConfirmLeave(false);
     setBackupId(undefined);
@@ -514,7 +559,7 @@ export function TuiApp({
     } else {
       const nextForm = defaultForm(target);
       setForm(nextForm);
-      setFormBaseline(JSON.stringify(nextForm));
+      setFormBaseline(nextForm);
       setFieldIndex(0);
       setAdvancedOpen(false);
       setStep('config');
@@ -528,7 +573,7 @@ export function TuiApp({
   }
 
   function goBackFromConfig(): void {
-    if (JSON.stringify(form) !== formBaseline) {
+    if (JSON.stringify(form) !== JSON.stringify(formBaseline)) {
       setConfirmLeave(true);
       return;
     }
@@ -536,9 +581,16 @@ export function TuiApp({
   }
 
   function openReview(): boolean {
-    const error = validateForm(target, form, source);
+    const error = validateFormDetailed(target, form, source);
     if (error) {
       setFormError(error);
+      const fields = visibleFieldsFor(target, form, true, source, reasoningEfforts);
+      const errorKey = error.field === 'inlineKey' ? 'credentialValue' : error.field;
+      const errorIndex = fields.findIndex((field) => field.key === errorKey);
+      if (errorIndex >= 0) {
+        setAdvancedOpen(fields[errorIndex]!.advanced === true);
+        setFieldIndex(errorIndex);
+      }
       setStep('config');
       return false;
     }
@@ -546,11 +598,12 @@ export function TuiApp({
       const { inputs, applyOptions } = createAddInputs();
       setReviewPlans(inputs.map((input) => TARGET_ADAPTERS[target].add(input, applyOptions)));
     } catch (caught) {
-      setFormError(caught instanceof Error ? caught.message : String(caught));
+      setFormError({ message: caught instanceof Error ? caught.message : String(caught) });
       setStep('config');
       return false;
     }
     setFormError(undefined);
+    setChangedOnly(false);
     setStep('review');
     return true;
   }
@@ -615,7 +668,7 @@ export function TuiApp({
     const existing = registeredModels.find((model) => model.provider === slugify(provider.id) || model.provider === provider.name);
     const nextForm = defaultForm(target, provider, selected[0], existing);
     setForm(nextForm);
-    setFormBaseline(JSON.stringify(nextForm));
+    setFormBaseline(nextForm);
     setEditMode(false);
     setBackupId(undefined);
     setFieldIndex(credentialFocusIndex(target, nextForm, source));
@@ -636,7 +689,7 @@ export function TuiApp({
     const model = registeredModels.find((item) => item.provider === entry.provider && item.model === entry.model);
     if (!model) return;
     const nextForm = formFromConfiguredModel(model);
-    setFormBaseline(JSON.stringify(nextForm));
+    setFormBaseline(nextForm);
     setEditMode(true);
     setBackupId(undefined);
     setSource('manual');
@@ -648,6 +701,44 @@ export function TuiApp({
     setAdvancedOpen(false);
     setFormError(undefined);
     setStep('config');
+  }
+
+  function setRegisteredDefault(entry: RegisteredDeleteTarget): void {
+    if (entry.kind !== 'model') return;
+    const model = registeredModels.find((item) => item.provider === entry.provider && item.model === entry.model);
+    if (!model) return;
+    setWorking(true);
+    setTuiError(undefined);
+    try {
+      const values = { ...formFromConfiguredModel(model), setDefault: 'true' };
+      const credentialMode = values.credentialMode;
+      const credential: AddModelInput['credential'] =
+        credentialMode === 'env'
+          ? { kind: 'env', explicit: false, envName: values.credentialValue }
+          : credentialMode === 'inline'
+            ? { kind: 'inline', explicit: false, value: values.inlineKey }
+            : { kind: 'none', explicit: false };
+      const [input] = buildAddInputs({
+        target,
+        source: 'manual',
+        values,
+        selectedModelIds: [],
+        provider: undefined,
+        reasoningEfforts: target === 'copilot' ? [...COPILOT_REASONING_EFFORTS] : (model.reasoningEfforts ?? []),
+        credential,
+      });
+      const detected = detectedTargetsRef.current.find((entry) => entry.target === target);
+      const plan = TARGET_ADAPTERS[target].add(input!, optionsForDetectedTarget(options, detected));
+      applyChangePlansWithRollback([() => plan]);
+      loadRegisteredModels(target);
+      setManageMessage(tr(`Default model set to ${model.selector}.`, `默认模型已设为 ${model.selector}。`));
+    } catch (error) {
+      setTuiError(error instanceof Error ? error.message : String(error));
+      setErrorReturnStep('manage');
+      setStep('error');
+    } finally {
+      setWorking(false);
+    }
   }
 
   function requestDelete(deleteTarget: RegisteredDeleteTarget) {
@@ -752,12 +843,20 @@ export function TuiApp({
     }
   }
 
+  function isFormFieldChanged(key: keyof FormValues): boolean {
+    return String(form[key]) !== String(formBaseline[key]);
+  }
+
   let content: React.ReactNode;
   const totalSteps = source === 'manual' ? 3 : 4;
   const configStep = source === 'manual' ? 2 : 3;
   const reviewStep = source === 'manual' ? 3 : 4;
 
-  if (confirmLeave) {
+  if (helpOpen) {
+    content = (
+      <HelpPanel locale={locale} themeName={themeName} onLocale={cycleLocale} onTheme={cycleTheme} onClose={() => setHelpOpen(false)} />
+    );
+  } else if (confirmLeave) {
     content = (
       <Panel title={t('discard-unsaved-changes')}>
         <Text color={theme.yellow}>{t('your-form-changes-have-not-been-applied')}</Text>
@@ -796,18 +895,23 @@ export function TuiApp({
         hasRegistered={registeredKeyboardEntries.length > 0}
         sourceFocus={sourceFocus}
         registeredCursor={registeredCursor}
+        defaultSelector={defaultSelector}
         source={source}
         totalSteps={totalSteps}
         onManage={openRegisteredManage}
         onDelete={requestDelete}
         onSourceChange={setSource}
         onSourceFocus={setSourceFocus}
-        onContinue={continueFromSource}
       />
     );
   } else if (step === 'manage') {
     content = (
       <>
+        {manageMessage ? (
+          <Box marginBottom={1}>
+            <Text color={theme.green}>{manageMessage}</Text>
+          </Box>
+        ) : null}
         <SearchPicker
           title={`${t('registered-models')} · ${targetMetadata(target).shortLabel}`}
           aside={
@@ -840,14 +944,13 @@ export function TuiApp({
             const entry = manageEntryById.get(item.id);
             if (entry) editRegisteredModel(entry);
           }}
+          onSetDefault={(item) => {
+            const entry = manageEntryById.get(item.id);
+            if (entry) setRegisteredDefault(entry);
+          }}
           onBack={() => setStep('source')}
           error={registeredError}
         />
-        {manageMessage ? (
-          <Box marginTop={1}>
-            <Text color={theme.green}>{manageMessage}</Text>
-          </Box>
-        ) : null}
       </>
     );
   } else if (step === 'delete-confirm' && pendingDelete) {
@@ -878,40 +981,6 @@ export function TuiApp({
             </Text>
           </Box>
         ) : null}
-        <Box marginTop={2} flexDirection="column">
-          <MouseArea
-            id="delete-confirm"
-            active={!working && actionCursor === 0}
-            onSelect={() => {
-              if (!working) void confirmDelete();
-            }}
-          >
-            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between" columnGap={1}>
-              <Text color={theme.red} bold>
-                {actionCursor === 0 ? '▸' : ' '} {t('delete-permanently')}
-              </Text>
-              <Text color={theme.faint}>y / enter</Text>
-            </Box>
-          </MouseArea>
-          <MouseArea
-            id="delete-cancel"
-            compact
-            active={actionCursor === 1}
-            onSelect={() => {
-              if (!working) {
-                setPendingDelete(undefined);
-                setStep('manage');
-              }
-            }}
-          >
-            <Box paddingX={1} justifyContent="space-between" columnGap={1}>
-              <Text color={theme.muted}>
-                {actionCursor === 1 ? '▸' : ' '} {t('cancel')}
-              </Text>
-              <Text color={theme.faint}>n / esc</Text>
-            </Box>
-          </MouseArea>
-        </Box>
       </Panel>
     );
   } else if (step === 'provider') {
@@ -978,6 +1047,7 @@ export function TuiApp({
         configStep={configStep}
         editMode={editMode}
         form={form}
+        baseline={formBaseline}
         fields={fields}
         fieldIndex={fieldIndex}
         advancedOpen={advancedOpen}
@@ -991,6 +1061,7 @@ export function TuiApp({
             suppressTextChange.current = false;
             return;
           }
+          setFormError((current) => (current?.field === inputKey ? undefined : current));
           setForm((current) => ({
             ...current,
             [inputKey]: next,
@@ -999,9 +1070,6 @@ export function TuiApp({
               : {}),
           }));
         }}
-        onToggleAdvanced={advancedOpen ? hideAdvancedFields : showAdvancedFields}
-        onReview={openReview}
-        onBack={goBackFromConfig}
       />
     ) : null;
   } else if (step === 'review') {
@@ -1016,21 +1084,26 @@ export function TuiApp({
         }
       >
         <Box flexDirection="column">
-          <SummaryRow label={t('provider')} value={form.provider} />
-          <SummaryRow label={t('endpoint')} value={form.baseUrl} />
-          <SummaryRow label={t('protocol')} value={form.protocol} />
-          <SummaryRow
-            label={t('credential')}
-            value={
-              form.keepExistingCredential
-                ? t('existing-unchanged')
-                : form.credentialMode === 'env'
-                  ? tr(`environment variable ${form.credentialValue}`, `环境变量 ${form.credentialValue}`)
-                  : form.credentialMode === 'inline'
-                    ? t('inline-secret-stored-in-config')
-                    : t('none')
-            }
-          />
+          {!changedOnly || isFormFieldChanged('provider') ? <SummaryRow label={t('provider')} value={form.provider} /> : null}
+          {!changedOnly || isFormFieldChanged('baseUrl') ? <SummaryRow label={t('endpoint')} value={form.baseUrl} /> : null}
+          {!changedOnly || isFormFieldChanged('protocol') ? <SummaryRow label={t('protocol')} value={form.protocol} /> : null}
+          {!changedOnly ||
+          ['credentialMode', 'credentialValue', 'inlineKey', 'keepExistingCredential'].some((key) =>
+            isFormFieldChanged(key as keyof FormValues),
+          ) ? (
+            <SummaryRow
+              label={t('credential')}
+              value={
+                form.keepExistingCredential
+                  ? t('existing-unchanged')
+                  : form.credentialMode === 'env'
+                    ? tr(`environment variable ${form.credentialValue}`, `环境变量 ${form.credentialValue}`)
+                    : form.credentialMode === 'inline'
+                      ? t('inline-secret-stored-in-config')
+                      : t('none')
+              }
+            />
+          ) : null}
           {models ? (
             <SummaryRow
               label={t('models-2')}
@@ -1041,20 +1114,28 @@ export function TuiApp({
                   ' · ',
                 )}${models.length > 3 ? tr(` · +${models.length - 3} more`, ` · 另有 ${models.length - 3} 个`) : ''} (${models.length})`}
             />
-          ) : (
+          ) : !changedOnly || isFormFieldChanged('modelId') ? (
             <SummaryRow label={t('model')} value={form.modelId} />
-          )}
-          {form.reasoning === 'true' && reasoningEfforts.includes(form.reasoningEffort) ? (
+          ) : null}
+          {form.reasoning === 'true' &&
+          reasoningEfforts.includes(form.reasoningEffort) &&
+          (!changedOnly || isFormFieldChanged('reasoningEffort')) ? (
             <SummaryRow label={t('effort')} value={form.reasoningEffort} />
           ) : null}
-          <SummaryRow label={t('default')} value={form.setDefault === 'true' ? t('yes') : t('no')} />
+          {!changedOnly || isFormFieldChanged('setDefault') ? (
+            <SummaryRow label={t('default')} value={form.setDefault === 'true' ? t('yes') : t('no')} />
+          ) : null}
           {source === 'manual' || selectedModelIds.length === 1 ? (
             <>
-              <SummaryRow label={t('context')} value={form.contextWindow || t('default-2')} />
-              <SummaryRow label={t('output')} value={form.outputLimit || t('default-2')} />
-              <SummaryRow label={t('vision')} value={form.vision} />
-              <SummaryRow label={t('tools')} value={form.tools} />
-              <SummaryRow label={t('reasoning')} value={form.reasoning} />
+              {!changedOnly || isFormFieldChanged('contextWindow') ? (
+                <SummaryRow label={t('context')} value={form.contextWindow || t('default-2')} />
+              ) : null}
+              {!changedOnly || isFormFieldChanged('outputLimit') ? (
+                <SummaryRow label={t('output')} value={form.outputLimit || t('default-2')} />
+              ) : null}
+              {!changedOnly || isFormFieldChanged('vision') ? <SummaryRow label={t('vision')} value={form.vision} /> : null}
+              {!changedOnly || isFormFieldChanged('tools') ? <SummaryRow label={t('tools')} value={form.tools} /> : null}
+              {!changedOnly || isFormFieldChanged('reasoning') ? <SummaryRow label={t('reasoning')} value={form.reasoning} /> : null}
             </>
           ) : null}
         </Box>
@@ -1077,50 +1158,10 @@ export function TuiApp({
             </Text>
           </Box>
         ) : null}
-        <Box marginTop={2}>
-          <MouseArea
-            id="review-apply"
-            active={actionCursor === 0}
-            onSelect={() => {
-              if (working) return;
-              if (!openReview()) return;
-              void applyModels();
-            }}
-          >
-            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between" columnGap={1}>
-              <Text color={theme.accent} bold>
-                {actionCursor === 0 ? '▸' : ' '} {editMode ? t('save-changes') : t('apply')}{' '}
-                {models && models.length > 1 ? tr(`${models.length} models`, `${models.length} 个模型`) : t('model-2')}
-              </Text>
-              <Text color={theme.faint}>enter</Text>
-            </Box>
-          </MouseArea>
-        </Box>
-        <Box marginTop={1}>
-          <MouseArea id="review-edit" compact active={actionCursor === 1} onSelect={editConfiguration}>
-            <Box paddingX={1} justifyContent="space-between" columnGap={1}>
-              <Text color={theme.muted}>
-                {actionCursor === 1 ? '▸' : ' '} ← {t('edit-settings')}
-              </Text>
-              <Text color={theme.faint}>e / esc</Text>
-            </Box>
-          </MouseArea>
-        </Box>
       </Panel>
     );
   } else if (step === 'done') {
-    content = (
-      <DonePanel
-        target={target}
-        candidate={nextTarget()}
-        editMode={editMode}
-        result={result}
-        backupId={backupId}
-        actionCursor={actionCursor}
-        onContinue={continueAfterSuccess}
-        onQuit={exit}
-      />
-    );
+    content = <DonePanel target={target} editMode={editMode} result={result} backupId={backupId} />;
   } else {
     const returnLabel = errorReturnStep === 'manage' ? t('back-to-registered-models') : t('back-to-review');
     content = (
@@ -1231,6 +1272,44 @@ export function TuiApp({
         <KeyHint>ctrl+c</KeyHint> {t('quit-2')}
       </>
     );
+  if (helpOpen)
+    footerHints = (
+      <>
+        <KeyHint>esc</KeyHint> {t('close')} · <KeyHint>l</KeyHint> {t('language')} · <KeyHint>t</KeyHint> {t('theme')}
+      </>
+    );
+  const scrollFooter = helpOpen ? undefined : step === 'source' ? (
+    <SourceActions source={source} onContinue={continueFromSource} onHelp={() => setHelpOpen(true)} />
+  ) : step === 'config' ? (
+    <ConfigActions
+      advancedOpen={advancedOpen}
+      onToggleAdvanced={advancedOpen ? hideAdvancedFields : showAdvancedFields}
+      onReview={openReview}
+      onBack={goBackFromConfig}
+    />
+  ) : step === 'review' ? (
+    <ReviewActions
+      editMode={editMode}
+      changedOnly={changedOnly}
+      onToggleChanged={() => setChangedOnly((current) => !current)}
+      onApply={() => {
+        if (working || !openReview()) return;
+        void applyModels();
+      }}
+      onEdit={editConfiguration}
+    />
+  ) : step === 'done' ? (
+    <DoneActions target={target} candidate={nextTarget()} actionCursor={actionCursor} onContinue={continueAfterSuccess} onQuit={exit} />
+  ) : step === 'delete-confirm' ? (
+    <DeleteActions
+      working={working}
+      onConfirm={() => void confirmDelete()}
+      onCancel={() => {
+        setPendingDelete(undefined);
+        setStep('manage');
+      }}
+    />
+  ) : undefined;
   return (
     <ThemeContext.Provider value={theme}>
       <MouseRegistryContext.Provider value={mouseRegistry}>
@@ -1360,7 +1439,9 @@ export function TuiApp({
                     </Text>
                   </Panel>
                 ) : (
-                  <ScrollView key={step}>{content}</ScrollView>
+                  <ScrollView key={step} footer={scrollFooter}>
+                    {content}
+                  </ScrollView>
                 )}
               </Box>
             </Box>

@@ -2,9 +2,9 @@ import React from 'react';
 import { Box, Text } from 'ink';
 import TextInput from 'ink-text-input';
 import { t, tr } from './i18n.js';
-import type { Field, FormValues } from './tui-form.js';
+import type { Field, FormError, FormValues } from './tui-form.js';
 import { targetMetadata } from './targets.js';
-import { HorizontalChoice, KeyHint, MouseArea, Panel, useTheme } from './tui-ui.js';
+import { HorizontalChoice, MouseArea, Panel, useTheme } from './tui-ui.js';
 import type { TargetId } from './types.js';
 
 export function ConfigForm({
@@ -14,15 +14,13 @@ export function ConfigForm({
   configStep,
   editMode,
   form,
+  baseline,
   fields,
   fieldIndex,
   advancedOpen,
   formError,
   onFieldSelect,
   onFieldInput,
-  onToggleAdvanced,
-  onReview,
-  onBack,
 }: {
   target: TargetId;
   source: 'models.dev' | 'manual';
@@ -30,15 +28,13 @@ export function ConfigForm({
   configStep: number;
   editMode: boolean;
   form: FormValues;
+  baseline: FormValues;
   fields: Field[];
   fieldIndex: number;
   advancedOpen: boolean;
-  formError?: string;
+  formError?: FormError;
   onFieldSelect: (field: Field, index: number) => void;
   onFieldInput: (key: keyof FormValues, value: string, isCredentialValue: boolean) => void;
-  onToggleAdvanced: () => void;
-  onReview: () => void;
-  onBack: () => void;
 }): React.ReactElement {
   const theme = useTheme();
   return (
@@ -59,6 +55,7 @@ export function ConfigForm({
         const isCredentialValue = item.key === 'credentialValue';
         const inputKey = isCredentialValue && form.credentialMode === 'inline' ? 'inlineKey' : item.key;
         const value = form[inputKey];
+        const dirty = String(value) !== String(baseline[inputKey]);
         const label = isCredentialValue ? (form.credentialMode === 'inline' ? t('api-key') : t('api-key-env-var')) : item.label;
         const placeholder = isCredentialValue
           ? form.credentialMode === 'inline'
@@ -76,7 +73,10 @@ export function ConfigForm({
                 </Text>
               </Box>
               <Box width={24}>
-                <Text color={active ? theme.text : theme.muted}>{label}</Text>
+                <Text color={active ? theme.text : theme.muted}>
+                  {label}
+                  {dirty ? ' *' : ''}
+                </Text>
               </Box>
               {item.choice ? (
                 <HorizontalChoice choices={item.choice} labels={item.choiceLabels} value={String(value)} active={active} />
@@ -124,50 +124,16 @@ export function ConfigForm({
             {isCredentialValue && form.credentialMode === 'none' ? (
               <Text color={theme.faint}> {t('use-this-for-local-or-unauthenticated-endpoints')}</Text>
             ) : null}
+            {formError?.field === inputKey ? <Text color={theme.red}>{formError.message}</Text> : null}
           </MouseArea>
         );
       })}
-      {!advancedOpen ? (
-        <Text color={theme.faint}>
-          {tr(
-            'Advanced options are collapsed. Tab past the last field or use the button below to expand.',
-            '高级选项已折叠；在最后一个字段继续按 Tab 或点击下方按钮展开。',
-          )}
-        </Text>
-      ) : null}
+      {!advancedOpen ? <Text color={theme.faint}>{t('advanced-options-collapsed')}</Text> : null}
       {formError ? (
         <Box marginTop={1}>
-          <Text color={theme.red}>{formError}</Text>
+          <Text color={theme.red}>{formError.message}</Text>
         </Box>
       ) : null}
-      <Box marginTop={1} flexDirection="column">
-        <MouseArea id="config-advanced" compact onSelect={onToggleAdvanced}>
-          <Box paddingX={1} justifyContent="space-between" columnGap={1}>
-            <Text color={theme.muted}>{advancedOpen ? t('hide-advanced-options') : t('show-advanced-options')}</Text>
-            <Text color={theme.faint}>{advancedOpen ? 'shift+tab' : 'tab at end'}</Text>
-          </Box>
-        </MouseArea>
-        <MouseArea id="config-review" active onSelect={onReview}>
-          <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between" columnGap={1}>
-            <Text color={theme.accent} bold>
-              ▸ {t('review-configuration')}
-            </Text>
-            <Text color={theme.faint}>ctrl+s</Text>
-          </Box>
-        </MouseArea>
-        <MouseArea id="config-back" compact onSelect={onBack}>
-          <Box paddingX={1} justifyContent="space-between" columnGap={1}>
-            <Text color={theme.muted}>← {t('back-2')}</Text>
-            <Text color={theme.faint}>esc</Text>
-          </Box>
-        </MouseArea>
-      </Box>
-      <Box marginTop={1}>
-        <Text color={theme.faint}>
-          <KeyHint>↑/↓</KeyHint> {t('or')} <KeyHint>tab</KeyHint> {t('field')} · <KeyHint>←/→</KeyHint> {t('choice')} ·<Text> </Text>
-          <KeyHint>enter</KeyHint> {t('next')} · <KeyHint>ctrl+s</KeyHint> {t('review')} · <KeyHint>esc</KeyHint> {t('back')}
-        </Text>
-      </Box>
     </Panel>
   );
 }

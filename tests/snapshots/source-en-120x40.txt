@@ -1,22 +1,16 @@
  ◆ oh-my-cli / models                                                                                         ▸ Copilot
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                                                                                                      │
-│ LOCAL CLIS             1 installed  ▍Registered models                                        0 models · 0 providers │
+│ LOCAL CLIS             1 installed  No models registered for this CLI yet.                                           │
 │                                                                                                                      │
-│  ▸ GitHub Copilot CLI    0 models                                                                                    │
-│  providers.json                     No models registered for this CLI yet.                                           │
-│                                                                                                                      │
-│                                     ▍Configuration source                                                 step 1 / 4 │
-│ [←/→] switch CLI                                                                                                     │
+│  ▸ GitHub Copilot CLI    0 models   ▍Configuration source                                                 step 1 / 4 │
+│  providers.json                                                                                                      │
 │                                                                                                                      │
 │                                        Manual configuration                                                          │
-│                                      Bring your own endpoint, protocol and credentials.                              │
+│ [←/→] switch CLI                     Bring your own endpoint, protocol and credentials.                              │
 │                                                                                                                      │
 │                                      ▸ models.dev catalog                                                            │
 │                                      Pick providers and coding models from the public catalog.                       │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                       ▸ Browse models.dev enter                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                     [↑/↓] source · [←/→] CLI · [enter] continue                                      │
@@ -33,6 +27,12 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                       ?   ▸ Browse models.dev                                                        │
 │                                                                                                                      │
 │                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

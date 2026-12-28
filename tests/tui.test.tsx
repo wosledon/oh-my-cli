@@ -353,7 +353,7 @@ test('TUI focuses registered models with the keyboard and deletes a selected mod
     await waitForFrame(lastFrame, /2 models/);
     await waitForFrame(lastFrame, /Alpha Provider/);
     await waitForFrame(lastFrame, /old-model/);
-    await waitForFrame(lastFrame, /keep-model/);
+    assert.doesNotMatch(lastFrame() ?? '', /keep-model/);
 
     stdin.write('\t');
     await tick();

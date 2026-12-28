@@ -12,26 +12,26 @@ export function SourcePage({
   hasRegistered,
   sourceFocus,
   registeredCursor,
+  defaultSelector,
   source,
   totalSteps,
   onManage,
   onDelete,
   onSourceChange,
   onSourceFocus,
-  onContinue,
 }: {
   registeredModels: ConfiguredModel[];
   registeredError?: string;
   hasRegistered: boolean;
   sourceFocus: 'source' | 'registered';
   registeredCursor: number;
+  defaultSelector?: string;
   source: 'models.dev' | 'manual';
   totalSteps: number;
   onManage: () => void;
   onDelete: (target: RegisteredDeleteTarget) => void;
   onSourceChange: (source: 'models.dev' | 'manual') => void;
   onSourceFocus: (focus: 'source' | 'registered') => void;
-  onContinue: () => void;
 }): React.ReactElement {
   const theme = useTheme();
   return (
@@ -43,6 +43,8 @@ export function SourcePage({
         cursor={registeredCursor}
         onManage={onManage}
         onDelete={onDelete}
+        compact
+        defaultSelector={defaultSelector}
       />
       <Panel
         title={t('configuration-source')}
@@ -90,16 +92,6 @@ export function SourcePage({
           </Box>
           <Text color={theme.faint}>{t('pick-providers-and-coding-models-from-the-public-catalog')}</Text>
         </MouseArea>
-        <Box marginTop={1}>
-          <MouseArea id="source-continue" active={sourceFocus === 'source'} onSelect={onContinue}>
-            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between" columnGap={1}>
-              <Text color={theme.accent} bold>
-                {sourceFocus === 'source' ? '▸' : ' '} {source === 'models.dev' ? t('browse-models-dev') : t('configure-manually')}
-              </Text>
-              <Text color={theme.faint}>enter</Text>
-            </Box>
-          </MouseArea>
-        </Box>
         <Box marginTop={1}>
           <Text color={theme.faint}>
             {sourceFocus === 'source' ? (

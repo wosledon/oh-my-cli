@@ -14,6 +14,8 @@ export function RegisteredModelsSummary({
   cursor,
   onManage,
   onDelete,
+  compact = false,
+  defaultSelector,
 }: {
   models: ConfiguredModel[];
   error?: string;
@@ -21,6 +23,8 @@ export function RegisteredModelsSummary({
   cursor: number;
   onManage: () => void;
   onDelete: (target: RegisteredDeleteTarget) => void;
+  compact?: boolean;
+  defaultSelector?: string;
 }) {
   const theme = useTheme();
   const { groups, preview, entries } = useMemo(() => {
@@ -35,12 +39,19 @@ export function RegisteredModelsSummary({
       displayName: entries[0]?.providerDisplayName,
       models: entries,
     }));
-    const preview = groups.slice(0, 3).map((group) => ({
+    const preview = groups.slice(0, compact ? 1 : 3).map((group) => ({
       ...group,
       models: group.models.slice(0, 2),
     }));
     return { groups, preview, entries: previewRegisteredEntries(models) };
-  }, [models]);
+  }, [models, compact]);
+  if (compact && !error && models.length === 0) {
+    return (
+      <Box marginBottom={1}>
+        <Text color={theme.faint}>{t('no-models-registered-for-this-cli-yet')}</Text>
+      </Box>
+    );
+  }
   const shownModels = preview.reduce((total, group) => total + group.models.length, 0);
   const hiddenModels = models.length - shownModels;
   let entryIndex = 0;
@@ -96,6 +107,9 @@ export function RegisteredModelsSummary({
                       {' '}
                       {keyboardActive && cursor === modelEntryIndex ? '▸' : '└─'} {model.displayName ?? model.model}
                     </Text>
+                    {model.selector === defaultSelector || model.model === defaultSelector ? (
+                      <Text color={theme.green}> [{t('default')}]</Text>
+                    ) : null}
                     <Text color={theme.faint}>
                       {' '}
                       {model.model} · {model.protocol}
@@ -137,6 +151,7 @@ export function SearchPicker({
   onSelect,
   onBack,
   onEdit,
+  onSetDefault,
   onRetry,
   loading,
   error,
@@ -146,15 +161,16 @@ export function SearchPicker({
 }: {
   title: string;
   aside?: React.ReactNode;
-  items: Array<{ id: string; label: string; hint?: string }>;
+  items: Array<{ id: string; label: string; hint?: string; isDefault?: boolean }>;
   search: string;
   setSearch: (value: string) => void;
   cursor: number;
   setCursor: React.Dispatch<React.SetStateAction<number>>;
-  renderItem: (item: { id: string; label: string; hint?: string }) => React.ReactNode;
-  onSelect?: (item: { id: string; label: string; hint?: string }) => void;
+  renderItem: (item: { id: string; label: string; hint?: string; isDefault?: boolean }) => React.ReactNode;
+  onSelect?: (item: { id: string; label: string; hint?: string; isDefault?: boolean }) => void;
   onBack: () => void;
-  onEdit?: (item: { id: string; label: string; hint?: string }) => void;
+  onEdit?: (item: { id: string; label: string; hint?: string; isDefault?: boolean }) => void;
+  onSetDefault?: (item: { id: string; label: string; hint?: string; isDefault?: boolean }) => void;
   onRetry?: () => void;
   loading?: boolean;
   error?: string;
@@ -201,6 +217,8 @@ export function SearchPicker({
       setSearchNonce((current) => current + 1);
     } else if (input === 'e' && onEdit && items[cursor]) {
       onEdit(items[cursor]);
+    } else if (input === 'd' && onSetDefault && items[cursor]) {
+      onSetDefault(items[cursor]);
     } else if (key.return && items[cursor]) {
       if (onConfirm) {
         onConfirm(selectedIds?.length ? selectedIds : [items[cursor].id]);
@@ -267,6 +285,7 @@ export function SearchPicker({
                   {onToggle ? <Text color={checked ? theme.accent : theme.faint}>{checked ? '◉' : '○'}</Text> : null}
                   <Text> </Text>
                   {renderItem(item)}
+                  {item.isDefault ? <Text color={theme.green}> [{t('default')}]</Text> : null}
                 </Box>
               </MouseArea>
             );
@@ -290,6 +309,11 @@ export function SearchPicker({
               {onEdit ? (
                 <>
                   <KeyHint>e</KeyHint> {t('edit')} ·{' '}
+                </>
+              ) : null}
+              {onSetDefault ? (
+                <>
+                  <KeyHint>d</KeyHint> {t('default')} ·{' '}
                 </>
               ) : null}
               <KeyHint>esc</KeyHint> {t('back')}

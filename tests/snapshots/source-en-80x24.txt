@@ -1,23 +1,23 @@
  ◆ oh-my-cli / models                                                 ▸ Copilot
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │                                                                              │
-│ LOCAL CLIS       1 installed  ▍Registered models      0 models · 0 providers │
+│ LOCAL CLIS       1 installed  ▍Configuration source               step 1 / 4 │
 │                                                                              │
 │  ▸ GitHub Copilot  0 models                                                  │
-│  CLI                          No models registered for this CLI yet.         │
-│  providers.json                                                              │
-│                               ▍Configuration source               step 1 / 4 │
-│                                                                              │
-│ [←/→] switch CLI                                                             │
-│                                  Manual configuration                        │
-│                                Bring your own endpoint, protocol and         │
+│  CLI                             Manual configuration                        │
+│  providers.json                Bring your own endpoint, protocol and         │
 │                                credentials.                                  │
 │                                                                              │
-│                                ▸ models.dev catalog                          │
+│ [←/→] switch CLI               ▸ models.dev catalog                          │
 │                                Pick providers and coding models from the     │
 │                                public catalog.                               │
 │                                                                              │
 │                                                                              │
+│                               [↑/↓] source · [←/→] CLI · [enter] continue    │
+│                                                                              │
+│                                ↑ more             2 / 2              more ↓  │
+│                                                                              │
+│                                 ?   ▸ Browse models.dev                      │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
  ● ready models.dev / copilot               [↑/↓] source · [←/→] CLI · [q] quit

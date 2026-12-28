@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { messages } from '../src/i18n.ts';
 
-const files = ['src/tui.tsx', 'src/tui-components.tsx', 'src/tui-form.ts', 'src/tui-review.tsx', 'src/tui-source.tsx', 'src/tui-config.tsx', 'src/tui-done.tsx'];
+const files = ['src/tui.tsx', 'src/tui-components.tsx', 'src/tui-form.ts', 'src/tui-review.tsx', 'src/tui-source.tsx', 'src/tui-config.tsx', 'src/tui-done.tsx', 'src/tui-actions.tsx', 'src/tui-help.tsx', 'src/tui-ui.tsx'];
 const ids = new Set(Object.keys(messages));
 const english = new Map();
 const errors = [];
