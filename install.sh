@@ -3,6 +3,7 @@ set -eu
 
 REPO="wosledon/oh-my-cli"
 VERSION="${1:-}"
+VERSION="${VERSION#v}"
 
 case "$(uname -s)" in
   Linux|Darwin) ;;
@@ -18,7 +19,9 @@ esac
 PLATFORM="linux"
 [ "$(uname -s)" = "Darwin" ] && PLATFORM="macos"
 ASSET="omc-$PLATFORM-$ARCH.tar.gz"
-if [ -n "$VERSION" ]; then
+if [ -n "${OMC_RELEASE_BASE_URL:-}" ]; then
+  BASE="$OMC_RELEASE_BASE_URL"
+elif [ -n "$VERSION" ]; then
   BASE="https://github.com/$REPO/releases/download/v$VERSION"
 else
   BASE="https://github.com/$REPO/releases/latest/download"
@@ -43,7 +46,7 @@ if [ "$EXPECTED" != "$ACTUAL" ]; then
   echo "Checksum verification failed for $ASSET." >&2
   exit 1
 fi
-if [ "${OMC_VERIFY_ATTESTATION:-0}" = "1" ]; then
+if [ "${OH_MY_CLI_VERIFY_ATTESTATION:-0}" = "1" ]; then
   if ! command -v gh >/dev/null 2>&1; then
     echo "GitHub CLI (gh) is required for attestation verification." >&2
     exit 1
@@ -59,9 +62,17 @@ if [ -z "$BIN" ]; then
   exit 1
 fi
 
-DEST="${XDG_BIN_HOME:-$HOME/.local/bin}"
+DEST="${OMC_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}"
 mkdir -p "$DEST"
-install -m 0755 "$BIN" "$DEST/omc"
+TEMP_BIN="$DEST/.omc.tmp.$$"
+install -m 0755 "$BIN" "$TEMP_BIN"
+mv -f "$TEMP_BIN" "$DEST/omc"
+
+if [ "${OMC_NO_MODIFY_PATH:-0}" = "1" ]; then
+  echo "Installed oh-my-cli to $DEST"
+  echo "PATH was not modified."
+  exit 0
+fi
 
 SHELL_NAME=$(basename "${SHELL:-}")
 if [ -z "$SHELL_NAME" ] || [ "$SHELL_NAME" = "sh" ]; then

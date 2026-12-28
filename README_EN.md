@@ -35,11 +35,11 @@ Releases include standalone executables for Windows x64/arm64, Linux x64/arm64, 
 Install a specific version:
 
 ```powershell
-irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.1.0"
+irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.2"
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.1.0
+curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.2
 ```
 
 ### npm install
@@ -47,7 +47,7 @@ curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh 
 Node.js 22 or newer is required.
 
 ```powershell
-npm install --global .
+npm install --global @wosledon/oh-my-cli
 ```
 
 Verify the installation:
@@ -58,6 +58,8 @@ omc doctor --json
 ```
 
 ## Interactive TUI
+
+![oh-my-cli TUI](https://raw.githubusercontent.com/wosledon/oh-my-cli/main/docs/assets/tui-source.svg)
 
 Start the TUI directly (it is also the default command):
 
@@ -74,7 +76,7 @@ The TUI fills the terminal and uses a two-column layout:
 - The right pane is the current CLI's workspace. The first installed CLI is selected automatically.
 - The source page lists providers and models already registered for the current CLI. Press `tab` to focus the list, use `↑/↓` to choose an entry and `enter` to delete it. Press `m` or click Manage to search and delete a model or an entire provider after confirmation. The delete confirmation focuses `Cancel` by default; press `y` or select `Delete permanently` and press `enter` to confirm.
 - Mouse input is supported throughout: every step has explicit Continue and Back actions, and you can click CLIs, sources, registered models, search results, and form fields. A selected model set has a Continue button, enum fields cycle on click, and advanced options can be expanded or collapsed directly.
-- The workspace is height-constrained. Use the mouse wheel or `PageUp` / `PageDown` when content overflows.
+- The workspace is height-constrained. Use the mouse wheel or `PageUp` / `PageDown` when content overflows. A terminal size of at least 80 × 18 is recommended.
 
 ### Workflow
 
@@ -85,7 +87,7 @@ The TUI fills the terminal and uses a two-column layout:
 5. Review the changes and press `enter` or click Apply.
 6. After a successful write, the TUI stays open: press `enter` to move to the next installed CLI, `a` / `esc` to return to the current CLI and keep adding models, or `q` to quit.
 7. For manual configuration, edit the compact form. Advanced options are collapsed by default.
-8. Manual reasoning is disabled by default; enable it under advanced options. Use `--lang zh` or `OH_MY_CLI_LANG=zh` for the Chinese TUI.
+8. Manual reasoning is disabled by default; enable it under advanced options. Use `--lang zh` for Chinese and `--theme light|high-contrast|none` or `NO_COLOR` for themes.
 
 ### Keyboard
 
@@ -117,11 +119,12 @@ omc update [--check] [--json]
 omc doctor [--json]
 omc providers [--search <text>] [--limit <count>] [--refresh] [--json]
 omc models <provider> [--search <text>] [--tool-call-only] [--limit <count>] [--refresh] [--json]
-omc add --target <copilot|qwen|codex|kimi|pi|step|claude> --source <models.dev|manual> ... [--reasoning-effort <low|medium|high|xhigh|max>] [--refresh]
+omc add --target <copilot|qwen|codex|kimi|pi|step|claude> --source <models.dev|manual> ... [--reasoning <true|false>] [--reasoning-effort <level>] [--refresh]
 omc list --target <copilot|qwen|codex|kimi|pi|step|claude> [--json]
 omc remove --target <copilot|qwen|codex|kimi|pi|step|claude> --provider <name> --model <id> [--remove-provider] [--dry-run] [--json]
 omc backup [--target <target>] [--json]
 omc backups [--json]
+omc backups prune [--keep <count>] [--json]
 omc restore <backup-id> [--dry-run] [--json]
 ```
 
@@ -136,11 +139,13 @@ omc update --check
 omc update
 ```
 
-Standalone binary installations download the matching platform and architecture release, verify its SHA256 checksum, and replace the current executable. npm installations update the global `oh-my-cli` package to the release version. If the latest version is already installed, nothing is changed. Use `omc update --json` for machine-readable `currentVersion`, `targetVersion`, `updateAvailable`, and `updated` fields.
+Standalone binary installations download the matching platform and architecture release, verify its SHA256 checksum, and replace the current executable. npm installations update the global `@wosledon/oh-my-cli` package to the release version. If the latest version is already installed, nothing is changed. Use `omc update --json` for machine-readable `currentVersion`, `targetVersion`, `updateAvailable`, and `updated` fields.
+
+Self-update distinguishes standalone, global npm, project-local, and unknown installations. Local or unknown installs are not modified through a global npm command. Downloaded standalone executables must pass a `--version` health check before replacement.
 
 If `GH_TOKEN` or `GITHUB_TOKEN` is set, it is sent only to `https://api.github.com`. Custom release API endpoints never receive the token.
 
-Release artifacts include GitHub Artifact Attestations. With GitHub CLI installed, set `OMC_VERIFY_ATTESTATION=1` to verify provenance after SHA256 validation in the installer or self-updater.
+Release artifacts include GitHub Artifact Attestations. With GitHub CLI installed, set `OH_MY_CLI_VERIFY_ATTESTATION=1` to verify provenance after SHA256 validation in the installer or self-updater.
 
 ## Backup and restore
 
@@ -152,6 +157,8 @@ omc restore <backup-id>
 ```
 
 Backups are stored in `~/.oh-my-cli/backups` by default; override this with `OH_MY_CLI_BACKUP_DIR`. Set `OH_MY_CLI_BACKUP=1` to create a snapshot before every real write. Rollback does not remove these backups.
+
+Backup directories and files use private permissions. The latest 20 are retained by default; configure `OH_MY_CLI_BACKUP_KEEP` or run `omc backups prune --keep 10`. Use `uninstall.sh` or `uninstall.ps1` to remove a binary installation. Set `OMC_NO_MODIFY_PATH=1` on Unix or pass `-NoUpdatePath` on PowerShell to skip PATH changes.
 
 ## Add from models.dev
 
@@ -293,8 +300,9 @@ omc remove --target copilot --provider local --model qwen3-coder --remove-provid
 - `OH_MY_CLI_MODELS_DEV_URL`
 - `OH_MY_CLI_CACHE_DIR`, `OH_MY_CLI_CACHE_TTL_MS`, `OH_MY_CLI_NO_CACHE`
 - `OH_MY_CLI_MODELS_DEV_MAX_BYTES`, `OH_MY_CLI_UPDATE_MAX_BYTES`
-- `OH_MY_CLI_BACKUP`, `OH_MY_CLI_BACKUP_DIR`
-- `OH_MY_CLI_LANG`, `OMC_VERIFY_ATTESTATION`, `OH_MY_CLI_DEBUG`
+- `OH_MY_CLI_BACKUP`, `OH_MY_CLI_BACKUP_DIR`, `OH_MY_CLI_BACKUP_KEEP`
+- `OH_MY_CLI_THEME`, `NO_COLOR`, `OMC_INSTALL_DIR`, `OMC_NO_MODIFY_PATH`
+- `OH_MY_CLI_LANG`, `OH_MY_CLI_VERIFY_ATTESTATION`, `OH_MY_CLI_DEBUG`
 - `GH_TOKEN` or `GITHUB_TOKEN` (for `omc update` checks)
 
 Per-target path overrides such as `--copilot-config <path>`, `--pi-settings <path>`, and `--step-config <path>` are available for every command.
@@ -351,11 +359,15 @@ npm run lint
 npm run format:check
 npm test
 npm run test:coverage
+npm run docs:screenshot
+npm run benchmark:catalog
 npm run build
 npm run dist
 ```
 
 `npm run dist` creates a standalone executable for the current platform in `dist-bin/`. The release workflow runs all checks first, cross-builds Windows x64/arm64, Linux x64/arm64, and macOS x64/arm64, generates attestations, and publishes GitHub Releases. Set the repository variable `PUBLISH_NPM=true` and `NPM_TOKEN` to also publish an npm package with provenance.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CHANGELOG.md](CHANGELOG.md).
 
 The Qwen adapter supports the current `modelProviders` schema and the legacy `providers` schema. When `modelProviders` or `$version: 4` is present, additions and removals use the current schema while preserving existing legacy providers.
 

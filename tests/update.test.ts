@@ -9,7 +9,16 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { test, type TestContext } from 'node:test';
 import packageJson from '../package.json' with { type: 'json' };
-import { compareVersions, fetchLatestRelease, normalizeVersion, replaceExecutable, updateBinary, type Release } from '../src/update.js';
+import {
+  compareVersions,
+  detectInstallMethod,
+  fetchLatestRelease,
+  normalizeVersion,
+  replaceExecutable,
+  updateBinary,
+  verifyExecutableVersion,
+  type Release,
+} from '../src/update.js';
 
 const execFileAsync = promisify(execFile);
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
@@ -41,6 +50,28 @@ async function runUpdateCheck(apiUrl: string): Promise<Record<string, unknown>> 
   });
   return JSON.parse(stdout) as Record<string, unknown>;
 }
+
+test('update detection distinguishes SEA, global npm, local and unknown installs', () => {
+  const npmRoot = path.join(os.tmpdir(), 'npm-global');
+  const scriptPath = path.join(npmRoot, '@wosledon', 'oh-my-cli', 'dist', 'cli.js');
+  assert.equal(detectInstallMethod({ execPath: '/custom/omc', sea: true }), 'binary');
+  assert.equal(detectInstallMethod({ execPath: process.execPath, scriptPath, sea: false, npmRoot }), 'npm');
+  assert.equal(
+    detectInstallMethod({
+      execPath: process.execPath,
+      scriptPath: path.join(os.tmpdir(), 'project', 'node_modules', 'other', 'cli.js'),
+      sea: false,
+      npmRoot,
+    }),
+    'local',
+  );
+  assert.equal(detectInstallMethod({ execPath: process.execPath, scriptPath: '/tmp/cli.js', sea: false, npmRoot: null }), 'unknown');
+});
+
+test('downloaded executables must report the expected version', () => {
+  assert.doesNotThrow(() => verifyExecutableVersion(process.execPath, process.version.slice(1)));
+  assert.throws(() => verifyExecutableVersion(process.execPath, '0.0.0'), /does not match/);
+});
 
 test('version comparison handles stable and prerelease versions', () => {
   assert.equal(normalizeVersion('v1.2.3'), '1.2.3');

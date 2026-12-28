@@ -25,10 +25,22 @@ import {
   type Step,
 } from './tui-form.js';
 import { useMouseInput } from './tui-mouse.js';
-import { theme, type MouseAreaMetrics } from './tui-theme.js';
-import { HorizontalChoice, KeyHint, MouseArea, MouseRegistryContext, Panel, ScrollView, SummaryRow, WheelContext } from './tui-ui.js';
-import type { AddModelInput, ConfiguredModel, ModelsDevProvider, Protocol, TargetId } from './types.js';
-import { credentialLabel, parseBoolean, parsePositiveInt, slugify } from './util.js';
+import { buildAddInputs } from './tui-add.js';
+import { createTheme, type MouseAreaMetrics } from './tui-theme.js';
+import {
+  HorizontalChoice,
+  KeyHint,
+  MouseArea,
+  MouseRegistryContext,
+  Panel,
+  ScrollView,
+  SummaryRow,
+  ThemeContext,
+  WheelContext,
+} from './tui-ui.js';
+import { ReviewChanges } from './tui-review.js';
+import type { AddModelInput, ChangePlan, ConfiguredModel, ModelsDevProvider, TargetId } from './types.js';
+import { slugify } from './util.js';
 
 export function TuiApp({
   options,
@@ -40,6 +52,7 @@ export function TuiApp({
   catalogLoader?: typeof fetchModelsDev;
 }) {
   const { exit } = useApp();
+  const theme = createTheme();
   const { stdin } = useStdin();
   const { columns, rows } = useWindowSize();
   const mouseRegistry = useRef(new Map<string, MouseAreaMetrics>());
@@ -78,6 +91,11 @@ export function TuiApp({
   const [tuiError, setTuiError] = useState<string>();
   const [errorReturnStep, setErrorReturnStep] = useState<'review' | 'manage'>('review');
   const [actionCursor, setActionCursor] = useState(0);
+  const [reviewPlans, setReviewPlans] = useState<ChangePlan[]>([]);
+  const [backupId, setBackupId] = useState<string>();
+  const [editMode, setEditMode] = useState(false);
+  const [formBaseline, setFormBaseline] = useState(() => JSON.stringify(defaultForm('copilot')));
+  const [confirmLeave, setConfirmLeave] = useState(false);
 
   const loadCatalog = useCallback(async () => {
     setLoading(true);
@@ -168,6 +186,11 @@ export function TuiApp({
   useInput((input, key) => {
     if (key.ctrl && input === 'c') {
       exit();
+      return;
+    }
+    if (confirmLeave) {
+      if (key.escape || input === 'n') setConfirmLeave(false);
+      else if (input === 'y') leaveConfig();
       return;
     }
     if ((step === 'welcome' || step === 'source') && input === 'q') {
@@ -373,7 +396,7 @@ export function TuiApp({
           kind: 'provider' as const,
           provider: group.provider,
           label: group.displayName ?? group.provider,
-          hint: `${group.models.length} model${group.models.length === 1 ? '' : 's'} · enter to delete provider`,
+          hint: tr(`${group.models.length} models · enter to delete provider`, `${group.models.length} 个模型 · enter 删除供应商`),
         },
         ...models.map((model) => ({
           id: `model:${group.provider}/${model.model}`,
@@ -381,7 +404,7 @@ export function TuiApp({
           provider: group.provider,
           model: model.model,
           label: model.displayName ?? model.model,
-          hint: `${model.model} · ${model.protocol} · enter to delete model`,
+          hint: tr(`${model.model} · ${model.protocol} · enter to delete model`, `${model.model} · ${model.protocol} · enter 删除模型`),
         })),
       ];
     });
@@ -399,7 +422,10 @@ export function TuiApp({
       .map((entry) => ({
         id: entry.id,
         label: entry.name,
-        hint: `${Object.keys(entry.models).length} models · ${entry.api ?? 'no API URL'}`,
+        hint: tr(
+          `${Object.keys(entry.models).length} models · ${entry.api ?? 'no API URL'}`,
+          `${Object.keys(entry.models).length} 个模型 · ${entry.api ?? '无 API 地址'}`,
+        ),
       }));
   }, [catalog, providerSearch]);
 
@@ -415,7 +441,10 @@ export function TuiApp({
       .map((entry) => ({
         id: entry.id,
         label: entry.name,
-        hint: `tools ${entry.tool_call ? 'yes' : '?'} · vision ${modelHasVision(entry) ? 'yes' : 'no'} · ctx ${entry.limit?.context ?? '?'}`,
+        hint: tr(
+          `tools ${entry.tool_call ? 'yes' : '?'} · vision ${modelHasVision(entry) ? 'yes' : 'no'} · ctx ${entry.limit?.context ?? '?'}`,
+          `工具 ${entry.tool_call ? '是' : '?'} · 视觉 ${modelHasVision(entry) ? '是' : '否'} · 上下文 ${entry.limit?.context ?? '?'}`,
+        ),
       }));
   }, [provider, modelSearch]);
 
@@ -429,10 +458,16 @@ export function TuiApp({
   }, [source, selectedModelIds, provider]);
 
   function chooseTarget(value: TargetId) {
+    const nextForm = defaultForm(value);
     setSourceFocus('source');
     setRegisteredCursor(0);
     setTarget(value);
-    setForm(defaultForm(value));
+    setForm(nextForm);
+    setFormBaseline(JSON.stringify(nextForm));
+    setEditMode(false);
+    setConfirmLeave(false);
+    setBackupId(undefined);
+    setReviewPlans([]);
     setFieldIndex(0);
     setAdvancedOpen(false);
     setFormError(undefined);
@@ -479,26 +514,47 @@ export function TuiApp({
 
   function continueFromSource() {
     setFormError(undefined);
+    setEditMode(false);
+    setBackupId(undefined);
     if (source === 'models.dev') {
       setProviderSearch('');
       setStep('provider');
     } else {
-      setForm(defaultForm(target));
+      const nextForm = defaultForm(target);
+      setForm(nextForm);
+      setFormBaseline(JSON.stringify(nextForm));
       setFieldIndex(0);
       setAdvancedOpen(false);
       setStep('config');
     }
   }
 
-  function goBackFromConfig() {
+  function leaveConfig(): void {
     setFormError(undefined);
+    setConfirmLeave(false);
     setStep(source === 'models.dev' ? 'model' : 'source');
+  }
+
+  function goBackFromConfig(): void {
+    if (JSON.stringify(form) !== formBaseline) {
+      setConfirmLeave(true);
+      return;
+    }
+    leaveConfig();
   }
 
   function openReview(): boolean {
     const error = validateForm(target, form, source);
     if (error) {
       setFormError(error);
+      setStep('config');
+      return false;
+    }
+    try {
+      const { inputs, applyOptions } = createAddInputs();
+      setReviewPlans(inputs.map((input) => TARGET_ADAPTERS[target].add(input, applyOptions)));
+    } catch (caught) {
+      setFormError(caught instanceof Error ? caught.message : String(caught));
       setStep('config');
       return false;
     }
@@ -567,6 +623,9 @@ export function TuiApp({
     const existing = registeredModels.find((model) => model.provider === slugify(provider.id) || model.provider === provider.name);
     const nextForm = defaultForm(target, provider, selected[0], existing);
     setForm(nextForm);
+    setFormBaseline(JSON.stringify(nextForm));
+    setEditMode(false);
+    setBackupId(undefined);
     setFieldIndex(credentialFocusIndex(target, nextForm, source));
     setAdvancedOpen(false);
     setFormError(undefined);
@@ -585,6 +644,9 @@ export function TuiApp({
     const model = registeredModels.find((item) => item.provider === entry.provider && item.model === entry.model);
     if (!model) return;
     const nextForm = formFromConfiguredModel(model);
+    setFormBaseline(JSON.stringify(nextForm));
+    setEditMode(true);
+    setBackupId(undefined);
     setSource('manual');
     setProvider(undefined);
     setSelectedModelIds([]);
@@ -618,7 +680,12 @@ export function TuiApp({
           removeOptions,
         );
         applyChangePlansWithRollback([() => plan]);
-        setManageMessage(`Deleted model ${pendingDelete.provider}/${pendingDelete.model}.`);
+        setManageMessage(
+          tr(
+            `Deleted model ${pendingDelete.provider}/${pendingDelete.model}.`,
+            `已删除模型 ${pendingDelete.provider}/${pendingDelete.model}。`,
+          ),
+        );
       } else {
         const providerModels = registeredModels.filter((model) => model.provider === pendingDelete.provider);
         const plans = providerModels.map(
@@ -627,7 +694,10 @@ export function TuiApp({
         );
         applyChangePlansWithRollback(plans);
         setManageMessage(
-          `Deleted provider ${pendingDelete.provider} and ${providerModels.length} model${providerModels.length === 1 ? '' : 's'}.`,
+          tr(
+            `Deleted provider ${pendingDelete.provider} and ${providerModels.length} models.`,
+            `已删除供应商 ${pendingDelete.provider} 及其 ${providerModels.length} 个模型。`,
+          ),
         );
       }
       loadRegisteredModels(target);
@@ -644,84 +714,41 @@ export function TuiApp({
     }
   }
 
+  function createAddInputs(): { inputs: AddModelInput[]; applyOptions: TargetOptions } {
+    const values = form;
+    const credentialMode = values.credentialMode as 'env' | 'inline' | 'none';
+    const explicit = !values.keepExistingCredential;
+    const credential: AddModelInput['credential'] =
+      credentialMode === 'env'
+        ? { kind: 'env', explicit, envName: values.credentialValue.trim() }
+        : credentialMode === 'inline'
+          ? { kind: 'inline', explicit, value: values.inlineKey }
+          : { kind: 'none', explicit };
+    if (
+      target === 'qwen' &&
+      !values.keepExistingCredential &&
+      credential.kind === 'env' &&
+      credential.envName &&
+      !process.env[credential.envName]
+    ) {
+      throw new OhMyCliError('missing_env', `Environment variable ${credential.envName} is not set. Set it before applying this model.`);
+    }
+    const detected = detectedTargetsRef.current.find((entry) => entry.target === target);
+    const applyOptions = optionsForDetectedTarget(options, detected);
+    const inputs = buildAddInputs({ target, source, values, selectedModelIds, provider, reasoningEfforts, credential });
+    return { inputs, applyOptions };
+  }
+
   async function applyModels() {
     setWorking(true);
     setTuiError(undefined);
+    setBackupId(undefined);
     try {
-      const values = form;
-      const credentialMode = values.credentialMode as 'env' | 'inline' | 'none';
-      const explicit = !values.keepExistingCredential;
-      const credential: AddModelInput['credential'] =
-        credentialMode === 'env'
-          ? { kind: 'env', explicit, envName: values.credentialValue.trim() }
-          : credentialMode === 'inline'
-            ? { kind: 'inline', explicit, value: values.inlineKey }
-            : { kind: 'none', explicit };
-      if (
-        target === 'qwen' &&
-        !values.keepExistingCredential &&
-        credential.kind === 'env' &&
-        credential.envName &&
-        !process.env[credential.envName]
-      ) {
-        throw new OhMyCliError('missing_env', `Environment variable ${credential.envName} is not set. Set it before applying this model.`);
-      }
-      const modelIds = source === 'models.dev' ? selectedModelIds : [values.modelId.trim()];
-      const selectedEffort =
-        values.reasoning === 'true' && reasoningEfforts.includes(values.reasoningEffort) ? values.reasoningEffort : undefined;
-      const detected = detectedTargetsRef.current.find((entry) => entry.target === target);
-      const applyOptions = optionsForDetectedTarget(options, detected);
-      const inputs = modelIds.map((model, index): AddModelInput => {
-        const selectedModel = provider?.models[model];
-        return {
-          target,
-          provider: values.provider.trim(),
-          providerDisplayName: values.providerDisplayName.trim() || undefined,
-          model,
-          displayName: source === 'models.dev' ? selectedModel?.name : values.modelDisplayName.trim() || undefined,
-          baseUrl: values.baseUrl.trim(),
-          protocol: values.protocol as Protocol,
-          credential,
-          contextWindow:
-            source === 'models.dev'
-              ? selectedModel?.limit?.context
-              : values.contextWindow.trim()
-                ? parsePositiveInt(values.contextWindow, 'Context window')
-                : undefined,
-          outputLimit:
-            source === 'models.dev'
-              ? selectedModel?.limit?.output
-              : values.outputLimit.trim()
-                ? parsePositiveInt(values.outputLimit, 'Output limit')
-                : undefined,
-          vision:
-            source === 'models.dev'
-              ? selectedModel
-                ? modelHasVision(selectedModel)
-                : undefined
-              : parseBoolean(values.vision, 'Vision support'),
-          tools: source === 'models.dev' ? (selectedModel?.tool_call ?? true) : parseBoolean(values.tools, 'Tool calling'),
-          reasoning:
-            source === 'models.dev'
-              ? selectedModel
-                ? (selectedModel.reasoning ?? modelEffortLevels(selectedModel).length > 0)
-                : undefined
-              : parseBoolean(values.reasoning, 'Reasoning support'),
-          reasoningEffort: source === 'manual' || selectedModelIds.length === 1 ? selectedEffort : undefined,
-          reasoningEfforts:
-            source === 'models.dev'
-              ? selectedModel
-                ? modelEffortLevels(selectedModel)
-                : undefined
-              : selectedEffort
-                ? [selectedEffort]
-                : undefined,
-          setDefault: index === 0 ? parseBoolean(values.setDefault, 'Set as default model') : false,
-        };
-      });
-      const plans = applyChangePlansWithRollback(inputs.map((input) => () => TARGET_ADAPTERS[target].add(input, applyOptions)));
-      const results = plans.map((plan) => `${plan.selector}\n${plan.changes.map((change) => change.path).join('\n')}`);
+      const { inputs, applyOptions } = createAddInputs();
+      const batch = applyChangePlansWithRollback(inputs.map((input) => () => TARGET_ADAPTERS[target].add(input, applyOptions)));
+      const results = batch.plans.map((plan) => `${plan.selector}\n${plan.changes.map((change) => change.path).join('\n')}`);
       setResult(results.join('\n\n'));
+      setBackupId(batch.backupId);
       loadRegisteredModels(target);
       setStep('done');
     } catch (error) {
@@ -738,7 +765,21 @@ export function TuiApp({
   const configStep = source === 'manual' ? 2 : 3;
   const reviewStep = source === 'manual' ? 3 : 4;
 
-  if (step === 'welcome') {
+  if (confirmLeave) {
+    content = (
+      <Panel title={tr('Discard unsaved changes?', '放弃未保存的修改？')}>
+        <Text color={theme.yellow}>{tr('Your form changes have not been applied.', '表单修改尚未应用。')}</Text>
+        <Box marginTop={1} flexDirection="column">
+          <MouseArea id="leave-keep" active onSelect={() => setConfirmLeave(false)}>
+            <Text color={theme.accent}>{tr('Keep editing (n / esc)', '继续编辑 (n / esc)')}</Text>
+          </MouseArea>
+          <MouseArea id="leave-discard" compact onSelect={leaveConfig}>
+            <Text color={theme.red}>{tr('Discard changes (y)', '放弃修改 (y)')}</Text>
+          </MouseArea>
+        </Box>
+      </Panel>
+    );
+  } else if (step === 'welcome') {
     content = (
       <Panel title={tr('Welcome to oh-my-cli', '欢迎使用 oh-my-cli')}>
         {detecting ? (
@@ -817,7 +858,7 @@ export function TuiApp({
           </MouseArea>
           <Box marginTop={1}>
             <MouseArea id="source-continue" active={sourceFocus === 'source'} onSelect={continueFromSource}>
-              <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+              <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between" columnGap={1}>
                 <Text color={theme.accent} bold>
                   {sourceFocus === 'source' ? '▸' : ' '}{' '}
                   {source === 'models.dev' ? tr('Browse models.dev', '浏览 models.dev') : tr('Configure manually', '手动配置')}
@@ -830,19 +871,19 @@ export function TuiApp({
             <Text color={theme.faint}>
               {sourceFocus === 'source' ? (
                 <>
-                  <KeyHint>↑/↓</KeyHint> source · <KeyHint>←/→</KeyHint> CLI
+                  <KeyHint>↑/↓</KeyHint> {tr('source', '来源')} · <KeyHint>←/→</KeyHint> CLI
                   {hasRegistered ? (
                     <>
                       {' '}
-                      · <KeyHint>tab</KeyHint> registered
+                      · <KeyHint>tab</KeyHint> {tr('registered', '已注册')}
                     </>
                   ) : null}{' '}
-                  · <KeyHint>enter</KeyHint> continue
+                  · <KeyHint>enter</KeyHint> {tr('continue', '继续')}
                 </>
               ) : (
                 <>
-                  <KeyHint>↑/↓</KeyHint> registered · <KeyHint>enter</KeyHint> delete · <KeyHint>←/→</KeyHint> CLI · <KeyHint>tab</KeyHint>{' '}
-                  back
+                  <KeyHint>↑/↓</KeyHint> {tr('registered', '已注册')} · <KeyHint>enter</KeyHint> {tr('delete', '删除')} ·{' '}
+                  <KeyHint>←/→</KeyHint> CLI · <KeyHint>tab</KeyHint> {tr('back', '返回')}
                 </>
               )}
             </Text>
@@ -931,7 +972,7 @@ export function TuiApp({
               if (!working) void confirmDelete();
             }}
           >
-            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between" columnGap={1}>
               <Text color={theme.red} bold>
                 {actionCursor === 0 ? '▸' : ' '} {tr('Delete permanently', '永久删除')}
               </Text>
@@ -949,7 +990,7 @@ export function TuiApp({
               }
             }}
           >
-            <Box paddingX={1} justifyContent="space-between">
+            <Box paddingX={1} justifyContent="space-between" columnGap={1}>
               <Text color={theme.muted}>
                 {actionCursor === 1 ? '▸' : ' '} {tr('Cancel', '取消')}
               </Text>
@@ -1018,7 +1059,11 @@ export function TuiApp({
     const field = fields[fieldIndex];
     content = field ? (
       <Panel
-        title={tr(`Configure ${targetMetadata(target).label} model`, `配置 ${targetMetadata(target).label} 模型`)}
+        title={
+          editMode
+            ? tr(`Edit ${targetMetadata(target).label} model`, `编辑 ${targetMetadata(target).label} 模型`)
+            : tr(`Configure ${targetMetadata(target).label} model`, `配置 ${targetMetadata(target).label} 模型`)
+        }
         aside={
           <Text color={theme.faint}>
             {tr('step', '步骤')} {configStep} / {totalSteps} ·{' '}
@@ -1138,7 +1183,7 @@ export function TuiApp({
         ) : null}
         <Box marginTop={1} flexDirection="column">
           <MouseArea id="config-advanced" compact onSelect={advancedOpen ? hideAdvancedFields : showAdvancedFields}>
-            <Box paddingX={1} justifyContent="space-between">
+            <Box paddingX={1} justifyContent="space-between" columnGap={1}>
               <Text color={theme.muted}>
                 {advancedOpen ? tr('Hide advanced options', '隐藏高级选项') : tr('Show advanced options', '显示高级选项')}
               </Text>
@@ -1146,7 +1191,7 @@ export function TuiApp({
             </Box>
           </MouseArea>
           <MouseArea id="config-review" active onSelect={openReview}>
-            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between" columnGap={1}>
               <Text color={theme.accent} bold>
                 ▸ {tr('Review configuration', '检查配置')}
               </Text>
@@ -1154,7 +1199,7 @@ export function TuiApp({
             </Box>
           </MouseArea>
           <MouseArea id="config-back" compact onSelect={goBackFromConfig}>
-            <Box paddingX={1} justifyContent="space-between">
+            <Box paddingX={1} justifyContent="space-between" columnGap={1}>
               <Text color={theme.muted}>← {tr('Back', '返回')}</Text>
               <Text color={theme.faint}>esc</Text>
             </Box>
@@ -1162,8 +1207,10 @@ export function TuiApp({
         </Box>
         <Box marginTop={1}>
           <Text color={theme.faint}>
-            <KeyHint>↑/↓</KeyHint> or <KeyHint>tab</KeyHint> field · <KeyHint>←/→</KeyHint> choice ·<Text> </Text>
-            <KeyHint>enter</KeyHint> next · <KeyHint>ctrl+s</KeyHint> review · <KeyHint>esc</KeyHint> back
+            <KeyHint>↑/↓</KeyHint> {tr('or', '或')} <KeyHint>tab</KeyHint> {tr('field', '字段')} · <KeyHint>←/→</KeyHint>{' '}
+            {tr('choice', '选项')} ·<Text> </Text>
+            <KeyHint>enter</KeyHint> {tr('next', '下一步')} · <KeyHint>ctrl+s</KeyHint> {tr('review', '检查')} · <KeyHint>esc</KeyHint>{' '}
+            {tr('back', '返回')}
           </Text>
         </Box>
       </Panel>
@@ -1192,10 +1239,11 @@ export function TuiApp({
             value={
               form.keepExistingCredential
                 ? tr('existing (unchanged)', '现有（不变）')
-                : credentialLabel({
-                    kind: form.credentialMode as 'env' | 'inline' | 'none',
-                    envName: form.credentialMode === 'env' ? form.credentialValue : undefined,
-                  })
+                : form.credentialMode === 'env'
+                  ? tr(`environment variable ${form.credentialValue}`, `环境变量 ${form.credentialValue}`)
+                  : form.credentialMode === 'inline'
+                    ? tr('inline secret (stored in config)', '明文密钥（写入配置）')
+                    : tr('none', '无')
             }
           />
           {models ? (
@@ -1204,7 +1252,9 @@ export function TuiApp({
               value={`${models
                 .slice(0, 3)
                 .map((model) => model!.name)
-                .join(' · ')}${models.length > 3 ? ` · +${models.length - 3} more` : ''} (${models.length})`}
+                .join(
+                  ' · ',
+                )}${models.length > 3 ? tr(` · +${models.length - 3} more`, ` · 另有 ${models.length - 3} 个`) : ''} (${models.length})`}
             />
           ) : (
             <SummaryRow label={tr('Model', '模型')} value={form.modelId} />
@@ -1213,7 +1263,28 @@ export function TuiApp({
             <SummaryRow label={tr('Effort', '推理强度')} value={form.reasoningEffort} />
           ) : null}
           <SummaryRow label={tr('Default', '默认模型')} value={form.setDefault === 'true' ? tr('yes', '是') : tr('no', '否')} />
+          {source === 'manual' || selectedModelIds.length === 1 ? (
+            <>
+              <SummaryRow label={tr('Context', '上下文')} value={form.contextWindow || tr('default', '默认')} />
+              <SummaryRow label={tr('Output', '输出限制')} value={form.outputLimit || tr('default', '默认')} />
+              <SummaryRow label={tr('Vision', '视觉')} value={form.vision} />
+              <SummaryRow label={tr('Tools', '工具调用')} value={form.tools} />
+              <SummaryRow label={tr('Reasoning', '推理支持')} value={form.reasoning} />
+            </>
+          ) : null}
         </Box>
+        {reviewPlans.flatMap((plan) => plan.warnings).length > 0 ? (
+          <Box marginTop={1} flexDirection="column">
+            {reviewPlans
+              .flatMap((plan) => plan.warnings)
+              .map((warning, index) => (
+                <Text key={index} color={theme.yellow}>
+                  ⚠ {warning}
+                </Text>
+              ))}
+          </Box>
+        ) : null}
+        <ReviewChanges plans={reviewPlans} />
         {working ? (
           <Box marginTop={1}>
             <Text color={theme.accent}>
@@ -1231,9 +1302,9 @@ export function TuiApp({
               void applyModels();
             }}
           >
-            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between" columnGap={1}>
               <Text color={theme.accent} bold>
-                {actionCursor === 0 ? '▸' : ' '} {tr('Apply', '应用')}{' '}
+                {actionCursor === 0 ? '▸' : ' '} {editMode ? tr('Save changes', '保存修改') : tr('Apply', '应用')}{' '}
                 {models && models.length > 1 ? tr(`${models.length} models`, `${models.length} 个模型`) : tr('model', '模型')}
               </Text>
               <Text color={theme.faint}>enter</Text>
@@ -1242,7 +1313,7 @@ export function TuiApp({
         </Box>
         <Box marginTop={1}>
           <MouseArea id="review-edit" compact active={actionCursor === 1} onSelect={editConfiguration}>
-            <Box paddingX={1} justifyContent="space-between">
+            <Box paddingX={1} justifyContent="space-between" columnGap={1}>
               <Text color={theme.muted}>
                 {actionCursor === 1 ? '▸' : ' '} ← {tr('Edit settings', '编辑设置')}
               </Text>
@@ -1261,18 +1332,30 @@ export function TuiApp({
       : tr('Add another model', '继续添加模型');
     content = (
       <Panel
-        title={tr(`${targetMetadata(target).shortLabel} configured`, `${targetMetadata(target).shortLabel} 配置完成`)}
+        title={
+          editMode
+            ? tr(`${targetMetadata(target).shortLabel} model updated`, `${targetMetadata(target).shortLabel} 模型已更新`)
+            : tr(`${targetMetadata(target).shortLabel} configured`, `${targetMetadata(target).shortLabel} 配置完成`)
+        }
         aside={<Text color={theme.green}>{tr('success', '成功')}</Text>}
       >
         <Text color={theme.green} bold>
-          ✓ {tr('Models written', '模型已写入')}
+          ✓ {editMode ? tr('Model updated', '模型已更新') : tr('Models written', '模型已写入')}
         </Text>
         <Box marginTop={1}>
           <Text color={theme.muted}>{result}</Text>
         </Box>
+        {backupId ? (
+          <Box marginTop={1} flexDirection="column">
+            <Text color={theme.accent}>
+              {tr('Backup', '备份')}: {backupId}
+            </Text>
+            <Text color={theme.faint}>omc restore {backupId}</Text>
+          </Box>
+        ) : null}
         <Box marginTop={2} flexDirection="column">
           <MouseArea id="done-continue" active={actionCursor === 0} onSelect={() => continueAfterSuccess(true)}>
-            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between" columnGap={1}>
               <Text color={theme.accent} bold>
                 {actionCursor === 0 ? '▸' : ' '} {primaryLabel}
               </Text>
@@ -1281,7 +1364,7 @@ export function TuiApp({
           </MouseArea>
           {canSwitchTarget ? (
             <MouseArea id="done-current-cli" compact active={actionCursor === 1} onSelect={() => continueAfterSuccess(false)}>
-              <Box paddingX={1} justifyContent="space-between">
+              <Box paddingX={1} justifyContent="space-between" columnGap={1}>
                 <Text color={theme.muted}>
                   {actionCursor === 1 ? '▸' : ' '}{' '}
                   {tr(`Add another model to ${targetMetadata(target).shortLabel}`, `继续为 ${targetMetadata(target).shortLabel} 添加模型`)}
@@ -1291,7 +1374,7 @@ export function TuiApp({
             </MouseArea>
           ) : null}
           <MouseArea id="done-quit" compact active={actionCursor === quitCursor} onSelect={() => exit()}>
-            <Box paddingX={1} justifyContent="space-between">
+            <Box paddingX={1} justifyContent="space-between" columnGap={1}>
               <Text color={theme.muted}>
                 {actionCursor === quitCursor ? '▸' : ' '} {tr('Quit', '退出')}
               </Text>
@@ -1312,7 +1395,7 @@ export function TuiApp({
         <Text color={theme.red}>{tuiError ?? tr('Unknown error', '未知错误')}</Text>
         <Box marginTop={2} flexDirection="column">
           <MouseArea id="error-back" active={actionCursor === 0} onSelect={returnFromError}>
-            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between" columnGap={1}>
               <Text color={theme.accent} bold>
                 {actionCursor === 0 ? '▸' : ' '} {returnLabel}
               </Text>
@@ -1320,7 +1403,7 @@ export function TuiApp({
             </Box>
           </MouseArea>
           <MouseArea id="error-quit" compact active={actionCursor === 1} onSelect={() => exit()}>
-            <Box paddingX={1} justifyContent="space-between">
+            <Box paddingX={1} justifyContent="space-between" columnGap={1}>
               <Text color={theme.muted}>
                 {actionCursor === 1 ? '▸' : ' '} {tr('Quit', '退出')}
               </Text>
@@ -1332,7 +1415,7 @@ export function TuiApp({
     );
   }
 
-  const compactTerminal = columns < 60 || rows < 14;
+  const compactTerminal = columns < 80 || rows < 18;
   const sidebarWidth = Math.min(46, Math.max(30, Math.floor(columns * 0.3)));
   const wideTerminal = columns >= 100;
   const sidebarActive = step === 'source' || step === 'welcome' || step === 'done';
@@ -1340,221 +1423,234 @@ export function TuiApp({
   if (step === 'source') {
     footerHints = (
       <>
-        <KeyHint>↑/↓</KeyHint> source · <KeyHint>tab</KeyHint> registered · <KeyHint>←/→</KeyHint> CLI · <KeyHint>q</KeyHint> quit
+        <KeyHint>↑/↓</KeyHint> {tr('source', '来源')} ·{' '}
+        {wideTerminal ? (
+          <>
+            <KeyHint>tab</KeyHint> {tr('registered', '已注册')} ·{' '}
+          </>
+        ) : null}
+        <KeyHint>←/→</KeyHint> CLI · <KeyHint>q</KeyHint> {tr('quit', '退出')}
       </>
     );
   } else if (step === 'provider') {
     footerHints = (
       <>
-        <KeyHint>type</KeyHint> search · <KeyHint>↑/↓</KeyHint> move · <KeyHint>enter</KeyHint> select · <KeyHint>esc</KeyHint> back
+        <KeyHint>type</KeyHint> {tr('search', '搜索')} · <KeyHint>↑/↓</KeyHint> {tr('move', '移动')} · <KeyHint>enter</KeyHint>{' '}
+        {tr('select', '选择')} · <KeyHint>esc</KeyHint> {tr('back', '返回')}
       </>
     );
   } else if (step === 'model') {
     footerHints = (
       <>
-        <KeyHint>space</KeyHint> select · <KeyHint>enter</KeyHint> confirm · <KeyHint>esc</KeyHint> back
+        <KeyHint>space</KeyHint> {tr('select', '选择')} · <KeyHint>enter</KeyHint> {tr('confirm', '确认')} · <KeyHint>esc</KeyHint>{' '}
+        {tr('back', '返回')}
       </>
     );
   } else if (step === 'manage') {
     footerHints = (
       <>
-        <KeyHint>type</KeyHint> search · <KeyHint>enter</KeyHint> delete · <KeyHint>esc</KeyHint> back
+        <KeyHint>type</KeyHint> {tr('search', '搜索')} · <KeyHint>enter</KeyHint> {tr('delete', '删除')} · <KeyHint>esc</KeyHint>{' '}
+        {tr('back', '返回')}
       </>
     );
   } else if (step === 'config') {
     footerHints = (
       <>
-        <KeyHint>tab</KeyHint> field · <KeyHint>←/→</KeyHint> choice · <KeyHint>enter</KeyHint> next · <KeyHint>ctrl+s</KeyHint> review ·{' '}
-        <KeyHint>esc</KeyHint> back
+        <KeyHint>tab</KeyHint> {tr('field', '字段')} · <KeyHint>←/→</KeyHint> {tr('choice', '选项')} · <KeyHint>enter</KeyHint>{' '}
+        {tr('next', '下一步')} · <KeyHint>ctrl+s</KeyHint> {tr('review', '检查')} · <KeyHint>esc</KeyHint> {tr('back', '返回')}
       </>
     );
   } else if (step === 'review') {
     footerHints = (
       <>
-        <KeyHint>enter</KeyHint> apply · <KeyHint>e</KeyHint> edit · <KeyHint>esc</KeyHint> edit
+        <KeyHint>enter</KeyHint> {tr('apply', '应用')} · <KeyHint>e</KeyHint> {tr('edit', '编辑')} · <KeyHint>esc</KeyHint>{' '}
+        {tr('edit', '编辑')}
       </>
     );
   } else if (step === 'delete-confirm') {
     footerHints = (
       <>
-        <KeyHint>y</KeyHint> delete · <KeyHint>n</KeyHint>/<KeyHint>esc</KeyHint> cancel
+        <KeyHint>y</KeyHint> {tr('delete', '删除')} · <KeyHint>n</KeyHint>/<KeyHint>esc</KeyHint> {tr('cancel', '取消')}
       </>
     );
   } else if (step === 'done') {
     footerHints = (
       <>
-        <KeyHint>↑/↓</KeyHint> action · <KeyHint>enter</KeyHint> run · <KeyHint>q</KeyHint> quit
+        <KeyHint>↑/↓</KeyHint> {tr('action', '操作')} · <KeyHint>enter</KeyHint> {tr('run', '执行')} · <KeyHint>q</KeyHint>{' '}
+        {tr('quit', '退出')}
       </>
     );
   } else if (step === 'error') {
     footerHints = (
       <>
-        <KeyHint>enter</KeyHint> back · <KeyHint>q</KeyHint> quit
+        <KeyHint>enter</KeyHint> {tr('back', '返回')} · <KeyHint>q</KeyHint> {tr('quit', '退出')}
       </>
     );
   } else {
     footerHints = (
       <>
-        <KeyHint>ctrl+c</KeyHint> quit
+        <KeyHint>ctrl+c</KeyHint> {tr('quit', '退出')}
       </>
     );
   }
   if (compactTerminal)
     footerHints = (
       <>
-        Resize terminal · <KeyHint>ctrl+c</KeyHint> quit
+        <KeyHint>ctrl+c</KeyHint> {tr('quit', '退出')}
       </>
     );
   return (
-    <MouseRegistryContext.Provider value={mouseRegistry}>
-      <WheelContext.Provider value={wheelScroll}>
-        <Box flexDirection="column" width={columns} height={Math.max(1, rows - 1)} backgroundColor={theme.bg}>
-          <Box height={1} backgroundColor={theme.surfaceRaised} paddingX={1} justifyContent="space-between">
-            <Box flexDirection="row">
-              <Text color={theme.accent} bold>
-                ◆
-              </Text>
-              <Text color={theme.text} bold>
-                {' '}
-                oh-my-cli
-              </Text>
-              <Text color={theme.faint}> / models</Text>
-            </Box>
-            <Box flexDirection="row">
-              {!compactTerminal &&
-                detectedTargets.map((entry) => (
-                  <MouseArea
-                    key={entry.target}
-                    id={`header-${entry.target}`}
-                    compact
-                    active={entry.target === target}
-                    onSelect={() => {
-                      if (sidebarActive) chooseTarget(entry.target);
-                    }}
-                  >
-                    <Text color={entry.target === target ? theme.accent : theme.faint} bold={entry.target === target}>
-                      {entry.target === target ? '▸' : ' '} {targetMetadata(entry.target).shortLabel}
-                    </Text>
-                  </MouseArea>
-                ))}
-            </Box>
-          </Box>
-          <Box flexDirection="row" flexGrow={1} borderStyle="single" borderColor={theme.border} overflowY="hidden">
-            {!compactTerminal ? (
-              <Box
-                flexDirection="column"
-                width={sidebarWidth}
-                flexShrink={0}
-                borderRight
-                backgroundColor={theme.surface}
-                paddingX={1}
-                paddingY={1}
-              >
-                <Box justifyContent="space-between">
-                  <Text color={theme.faint} bold>
-                    {tr('LOCAL CLIS', '本地 CLI')}
-                  </Text>
-                  <Text color={theme.faint}>
-                    {detectedTargets.filter((entry) => entry.installed).length} {tr('installed', '已安装')}
-                  </Text>
-                </Box>
-                <Box height={1} />
-                {detecting ? (
-                  <Box marginTop={1}>
-                    <Text color={theme.muted}>
-                      <Spinner /> {tr('Scanning…', '正在扫描…')}
-                    </Text>
-                  </Box>
-                ) : null}
-                {detectedTargets.map((entry) => {
-                  const active = entry.target === target;
-                  const status = !entry.installed
-                    ? tr('not installed', '未安装')
-                    : !entry.configExists
-                      ? tr('not configured', '未配置')
-                      : !entry.configValid
-                        ? tr('config invalid', '配置无效')
-                        : `${entry.modelCount} ${tr('models', '个模型')}`;
-                  const statusColor = !entry.installed
-                    ? theme.yellow
-                    : !entry.configExists
-                      ? theme.faint
-                      : !entry.configValid
-                        ? theme.yellow
-                        : theme.green;
-                  return (
+    <ThemeContext.Provider value={theme}>
+      <MouseRegistryContext.Provider value={mouseRegistry}>
+        <WheelContext.Provider value={wheelScroll}>
+          <Box flexDirection="column" width={columns} height={Math.max(1, rows - 1)} backgroundColor={theme.bg}>
+            <Box height={1} backgroundColor={theme.surfaceRaised} paddingX={1} justifyContent="space-between" columnGap={1}>
+              <Box flexDirection="row">
+                <Text color={theme.accent} bold>
+                  ◆
+                </Text>
+                <Text color={theme.text} bold>
+                  {' '}
+                  oh-my-cli
+                </Text>
+                <Text color={theme.faint}> / models</Text>
+              </Box>
+              <Box flexDirection="row">
+                {!compactTerminal &&
+                  detectedTargets.map((entry) => (
                     <MouseArea
                       key={entry.target}
-                      id={`target-${entry.target}`}
-                      active={active}
+                      id={`header-${entry.target}`}
+                      compact
+                      active={entry.target === target}
                       onSelect={() => {
                         if (sidebarActive) chooseTarget(entry.target);
                       }}
                     >
-                      <Box justifyContent="space-between">
-                        <Text color={active ? theme.text : theme.muted} bold={active}>
-                          {active ? '▸' : ' '} {targetMetadata(entry.target).label}
-                        </Text>
-                        <Text color={statusColor}>{status}</Text>
-                      </Box>
-                      <Text color={active ? theme.accent : theme.faint}>{compactPath(entry.configPath)}</Text>
-                      {entry.version ? <Text color={theme.faint}>{entry.version}</Text> : null}
-                      {entry.installed && entry.error ? <Text color={theme.red}>{entry.error}</Text> : null}
+                      <Text color={entry.target === target ? theme.accent : theme.faint} bold={entry.target === target}>
+                        {entry.target === target ? '▸' : ' '} {targetMetadata(entry.target).shortLabel}
+                      </Text>
                     </MouseArea>
-                  );
-                })}
-                <Box marginTop={1}>
-                  <Text color={theme.faint}>
-                    {sidebarActive ? (
-                      step === 'done' ? (
-                        <>
-                          <KeyHint>↑/↓</KeyHint> choose action · <KeyHint>enter</KeyHint> run
-                        </>
+                  ))}
+              </Box>
+            </Box>
+            <Box flexDirection="row" flexGrow={1} borderStyle="single" borderColor={theme.border} overflowY="hidden">
+              {!compactTerminal ? (
+                <Box
+                  flexDirection="column"
+                  width={sidebarWidth}
+                  flexShrink={0}
+                  borderRight
+                  backgroundColor={theme.surface}
+                  paddingX={1}
+                  paddingY={1}
+                >
+                  <Box justifyContent="space-between" columnGap={1}>
+                    <Text color={theme.faint} bold>
+                      {tr('LOCAL CLIS', '本地 CLI')}
+                    </Text>
+                    <Text color={theme.faint}>
+                      {detectedTargets.filter((entry) => entry.installed).length} {tr('installed', '已安装')}
+                    </Text>
+                  </Box>
+                  <Box height={1} />
+                  {detecting ? (
+                    <Box marginTop={1}>
+                      <Text color={theme.muted}>
+                        <Spinner /> {tr('Scanning…', '正在扫描…')}
+                      </Text>
+                    </Box>
+                  ) : null}
+                  {detectedTargets.map((entry) => {
+                    const active = entry.target === target;
+                    const status = !entry.installed
+                      ? tr('not installed', '未安装')
+                      : !entry.configExists
+                        ? tr('not configured', '未配置')
+                        : !entry.configValid
+                          ? tr('config invalid', '配置无效')
+                          : `${entry.modelCount} ${tr('models', '个模型')}`;
+                    const statusColor = !entry.installed
+                      ? theme.yellow
+                      : !entry.configExists
+                        ? theme.faint
+                        : !entry.configValid
+                          ? theme.yellow
+                          : theme.green;
+                    return (
+                      <MouseArea
+                        key={entry.target}
+                        id={`target-${entry.target}`}
+                        active={active}
+                        onSelect={() => {
+                          if (sidebarActive) chooseTarget(entry.target);
+                        }}
+                      >
+                        <Box justifyContent="space-between" columnGap={1}>
+                          <Text color={active ? theme.text : theme.muted} bold={active}>
+                            {active ? '▸' : ' '} {targetMetadata(entry.target).label}
+                          </Text>
+                          <Text color={statusColor}>{status}</Text>
+                        </Box>
+                        <Text color={active ? theme.accent : theme.faint}>{compactPath(entry.configPath)}</Text>
+                        {entry.version ? <Text color={theme.faint}>{entry.version}</Text> : null}
+                        {entry.installed && entry.error ? <Text color={theme.red}>{entry.error}</Text> : null}
+                      </MouseArea>
+                    );
+                  })}
+                  <Box marginTop={1}>
+                    <Text color={theme.faint}>
+                      {sidebarActive ? (
+                        step === 'done' ? (
+                          <>
+                            <KeyHint>↑/↓</KeyHint> {tr('choose action', '选择操作')} · <KeyHint>enter</KeyHint> {tr('run', '执行')}
+                          </>
+                        ) : (
+                          <>
+                            <KeyHint>←/→</KeyHint> {tr('switch CLI', '切换 CLI')}
+                          </>
+                        )
                       ) : (
                         <>
-                          <KeyHint>←/→</KeyHint> switch CLI
+                          <KeyHint>esc</KeyHint> {tr('back to switch CLI', '返回后可切换 CLI')}
                         </>
-                      )
-                    ) : (
-                      <>
-                        <KeyHint>esc</KeyHint> back to switch CLI
-                      </>
-                    )}
-                  </Text>
+                      )}
+                    </Text>
+                  </Box>
                 </Box>
+              ) : null}
+              <Box flexDirection="column" flexGrow={1} minWidth={0} paddingX={1} paddingY={1} overflowX="hidden" overflowY="hidden">
+                {compactTerminal ? (
+                  <Panel title={tr('Terminal too small', '终端窗口过小')} aside={<Text color={theme.yellow}>80 × 18</Text>}>
+                    <Text color={theme.yellow}>{tr('Resize to at least 80 columns × 18 rows.', '请调整到至少 80 列 × 18 行。')}</Text>
+                    <Text color={theme.muted}>
+                      {tr('Current size', '当前大小')}: {columns} × {rows}
+                    </Text>
+                  </Panel>
+                ) : (
+                  <ScrollView key={step}>{content}</ScrollView>
+                )}
               </Box>
-            ) : null}
-            <Box flexDirection="column" flexGrow={1} minWidth={0} paddingX={1} paddingY={1} overflowX="hidden" overflowY="hidden">
-              {compactTerminal ? (
-                <Panel title={tr('Terminal too small', '终端窗口过小')} aside={<Text color={theme.yellow}>60 × 14</Text>}>
-                  <Text color={theme.yellow}>{tr('Resize to at least 60 columns × 14 rows.', '请调整到至少 60 列 × 14 行。')}</Text>
-                  <Text color={theme.muted}>
-                    {tr('Current size', '当前大小')}: {columns} × {rows}
-                  </Text>
-                </Panel>
-              ) : (
-                <ScrollView key={step}>{content}</ScrollView>
-              )}
             </Box>
-          </Box>
-          <Box height={1} backgroundColor={theme.surfaceRaised} paddingX={1} justifyContent="space-between">
-            <Box flexDirection="row" paddingRight={2}>
-              <Text color={theme.accent}>●</Text>
-              <Text color={theme.muted}> {detecting ? 'detecting' : 'ready'}</Text>
+            <Box height={1} backgroundColor={theme.surfaceRaised} paddingX={1} justifyContent="space-between" columnGap={1}>
+              <Box flexDirection="row" paddingRight={2}>
+                <Text color={theme.accent}>●</Text>
+                <Text color={theme.muted}> {detecting ? tr('detecting', '检测中') : tr('ready', '就绪')}</Text>
+                <Text color={theme.faint}>
+                  {' '}
+                  {source} / {target}
+                </Text>
+              </Box>
               <Text color={theme.faint}>
-                {' '}
-                {source} / {target}
+                {footerHints}
+                {wideTerminal ? <Text> </Text> : null}
+                {wideTerminal ? <Text color={theme.faint}>{tr('wheel to scroll', '滚轮滚动')}</Text> : null}
               </Text>
             </Box>
-            <Text color={theme.faint}>
-              {footerHints}
-              {wideTerminal ? <Text> </Text> : null}
-              {wideTerminal ? <Text color={theme.faint}>wheel to scroll</Text> : null}
-            </Text>
           </Box>
-        </Box>
-      </WheelContext.Provider>
-    </MouseRegistryContext.Provider>
+        </WheelContext.Provider>
+      </MouseRegistryContext.Provider>
+    </ThemeContext.Provider>
   );
 }
 

@@ -33,7 +33,12 @@ interface FileSnapshot {
   content: Buffer | null;
 }
 
-export function applyChangePlansWithRollback(planFactories: Array<() => ChangePlan>): ChangePlan[] {
+export interface ApplyBatchResult {
+  plans: ChangePlan[];
+  backupId?: string;
+}
+
+export function applyChangePlansWithRollback(planFactories: Array<() => ChangePlan>): ApplyBatchResult {
   const snapshots = new Map<string, FileSnapshot>();
   const applied: ChangePlan[] = [];
   let backup: BackupManifest | undefined;
@@ -56,7 +61,7 @@ export function applyChangePlansWithRollback(planFactories: Array<() => ChangePl
       applyChangePlan(plan, false);
       applied.push(plan);
     }
-    return applied;
+    return { plans: applied, ...(backup ? { backupId: backup.id } : {}) };
   } catch (error) {
     const rollbackErrors: string[] = [];
     for (const snapshot of Array.from(snapshots.values()).reverse()) {

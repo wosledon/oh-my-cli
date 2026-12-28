@@ -1,0 +1,39 @@
+name: Bug report
+description: Report a reproducible problem without including secrets.
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not include API keys, tokens, or private configuration files.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `omc --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Target CLI
+      options: [Copilot, Qwen, Codex, Kimi, Pi, Step, Claude, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, terminal, Node.js version, and installation method.

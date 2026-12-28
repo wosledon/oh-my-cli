@@ -149,7 +149,7 @@ export function formFromConfiguredModel(model: ConfiguredModel): FormValues {
     tools: String(model.tools ?? true),
     reasoning: String(model.reasoning ?? Boolean(model.reasoningEfforts?.length)),
     reasoningEffort: model.reasoningEfforts?.[0] ?? 'low',
-    setDefault: 'false',
+    setDefault: String(model.target === 'codex'),
   };
 }
 

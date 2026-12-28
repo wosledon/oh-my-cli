@@ -22,6 +22,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Lint workflows
+        if: runner.os == 'Linux'
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
@@ -32,4 +35,4 @@ jobs:
         run: npm run dist
       - name: Smoke-test standalone executable
         if: runner.os == 'Linux'
-        run: ./dist-bin/omc-linux-x64 --help
+        run: node scripts/smoke-bin.mjs linux x64

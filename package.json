@@ -1,15 +1,20 @@
 {
-  "name": "oh-my-cli",
+  "name": "@wosledon/oh-my-cli",
   "version": "0.4.2",
   "description": "Interactive TUI and CLI for adding models from models.dev or manual configuration to local coding CLIs",
   "type": "module",
   "bin": {
     "omc": "dist/cli.js"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "dist",
     "README.md",
     "README_EN.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
     "LICENSE"
   ],
   "engines": {
@@ -26,6 +31,8 @@
     "format": "biome format --write src tests",
     "format:check": "biome format src tests",
     "start": "tsx src/cli.ts",
+    "docs:screenshot": "node scripts/generate-tui-screenshot.mjs",
+    "benchmark:catalog": "node --import tsx scripts/benchmark-catalog.mjs",
     "prepublishOnly": "npm run build"
   },
   "keywords": [

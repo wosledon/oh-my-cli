@@ -1,0 +1,39 @@
+ ◆ oh-my-cli / models                                                                                         ▸ Copilot
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                                                                                                      │
+│ LOCAL CLIS             1 installed  ▍Registered models                                        0 models · 0 providers │
+│                                                                                                                      │
+│  ▸ GitHub Copilot CLI    0 models                                                                                    │
+│  providers.json                     No models registered for this CLI yet.                                           │
+│                                                                                                                      │
+│                                     ▍Configuration source                                                 step 1 / 4 │
+│ [←/→] switch CLI                                                                                                     │
+│                                                                                                                      │
+│                                        Manual configuration                                                          │
+│                                      Bring your own endpoint, protocol and credentials.                              │
+│                                                                                                                      │
+│                                      ▸ models.dev catalog                                                            │
+│                                      Pick providers and coding models from the public catalog.                       │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                       ▸ Browse models.dev enter                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                     [↑/↓] source · [←/→] CLI · [enter] continue                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ ● ready models.dev / copilot                    [↑/↓] source · [tab] registered · [←/→] CLI · [q] quit wheel to scroll

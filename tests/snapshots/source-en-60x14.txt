@@ -1,0 +1,13 @@
+ ◆ oh-my-cli / models
+┌──────────────────────────────────────────────────────────┐
+│                                                          │
+│ ▍Terminal too small                              80 × 18 │
+│                                                          │
+│                                                          │
+│ Resize to at least 80 columns × 18 rows.                 │
+│ Current size: 60 × 14                                    │
+│                                                          │
+│                                                          │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
+ ● ready models.dev / copilot                 [ctrl+c] quit

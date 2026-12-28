@@ -23,8 +23,17 @@ export interface UpdateResult {
   targetVersion: string;
   updateAvailable: boolean;
   updated: boolean;
-  installMethod: 'binary' | 'npm';
+  installMethod: InstallMethod;
   releaseUrl: string;
+}
+
+export type InstallMethod = 'binary' | 'npm' | 'local' | 'unknown';
+
+interface InstallContext {
+  execPath?: string;
+  scriptPath?: string;
+  sea?: boolean;
+  npmRoot?: string | null;
 }
 
 type Fetch = typeof fetch;
@@ -257,6 +266,7 @@ export async function updateBinary(release: Release, fetchImpl: Fetch, executabl
     const executableName = assetName.replace(/\.(tar\.gz|zip)$/, process.platform === 'win32' ? '.exe' : '');
     const executable = findExecutable(extracted, executableName);
     if (!executable) fail('update_failed', `An executable was not found in ${assetName}.`);
+    verifyExecutableVersion(executable, release.version);
     replaceExecutable(executable, executablePath);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
@@ -266,9 +276,11 @@ export async function updateBinary(release: Release, fetchImpl: Fetch, executabl
 function updateNpm(version: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const command = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-    const child = spawn(command, ['install', '--global', `oh-my-cli@${version}`], {
+    const child = spawn(command, ['install', '--global', `@wosledon/oh-my-cli@${version}`], {
       stdio: ['ignore', 'pipe', 'pipe'],
       shell: process.platform === 'win32',
+      timeout: 120_000,
+      windowsHide: true,
     });
     let output = '';
     child.stdout.on('data', (chunk: Buffer) => {
@@ -286,10 +298,46 @@ function updateNpm(version: string): Promise<void> {
   });
 }
 
+function globalNpmRoot(): string | null {
+  const command = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  const result = spawnSync(command, ['root', '-g'], { encoding: 'utf8', timeout: 5_000, windowsHide: true });
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+function runningSea(): boolean {
+  const sea = process.getBuiltinModule('node:sea') as { isSea?: () => boolean } | undefined;
+  return sea?.isSea?.() ?? false;
+}
+
+export function detectInstallMethod(context: InstallContext = {}): InstallMethod {
+  const execPath = context.execPath ?? process.execPath;
+  const scriptPath = context.scriptPath ?? process.argv[1];
+  if ((context.sea ?? runningSea()) || /^omc(?:[-.]|$)/.test(path.basename(execPath).toLowerCase())) return 'binary';
+  const npmRoot = context.npmRoot === undefined ? globalNpmRoot() : context.npmRoot;
+  if (npmRoot && scriptPath) {
+    const relative = path.relative(path.join(npmRoot, '@wosledon', 'oh-my-cli'), path.resolve(scriptPath));
+    if (relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))) return 'npm';
+  }
+  if (scriptPath?.includes(`${path.sep}node_modules${path.sep}`)) return 'local';
+  return 'unknown';
+}
+
+export function verifyExecutableVersion(executable: string, expectedVersion: string): void {
+  if (process.platform !== 'win32') fs.chmodSync(executable, 0o755);
+  const result = spawnSync(executable, ['--version'], { encoding: 'utf8', timeout: 10_000, windowsHide: true });
+  if (result.error || result.status !== 0) {
+    const detail = result.error?.message ?? result.stderr?.trim() ?? `exit code ${result.status}`;
+    fail('update_failed', `Downloaded executable failed its health check: ${detail}`);
+  }
+  const actual = result.stdout.trim();
+  if (normalizeVersion(actual) !== normalizeVersion(expectedVersion)) {
+    fail('update_failed', `Downloaded executable version ${actual || '<empty>'} does not match ${expectedVersion}.`);
+  }
+}
+
 export async function runUpdate(currentVersion: string, options: { check?: boolean; fetchImpl?: Fetch } = {}): Promise<UpdateResult> {
   const release = await fetchLatestRelease(options.fetchImpl);
-  const executableName = path.basename(process.execPath).toLowerCase();
-  const installMethod = /^omc(?:[-.]|$)/.test(executableName) ? 'binary' : 'npm';
+  const installMethod = detectInstallMethod();
   const result: UpdateResult = {
     currentVersion: normalizeVersion(currentVersion),
     targetVersion: release.version,
@@ -300,7 +348,12 @@ export async function runUpdate(currentVersion: string, options: { check?: boole
   };
   if (options.check || !result.updateAvailable) return result;
   if (installMethod === 'binary') await updateBinary(release, options.fetchImpl ?? fetch);
-  else await updateNpm(release.version);
+  else if (installMethod === 'npm') await updateNpm(release.version);
+  else if (installMethod === 'local') {
+    fail('local_install', 'This is a project-local installation. Update it with the package manager used by that project.');
+  } else {
+    fail('unknown_install', 'Could not determine a safe update method. Reinstall with npm or use a standalone release binary.');
+  }
   result.updated = true;
   return result;
 }

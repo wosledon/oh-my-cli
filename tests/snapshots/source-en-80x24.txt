@@ -1,0 +1,23 @@
+ ◆ oh-my-cli / models                                                 ▸ Copilot
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                                                                              │
+│ LOCAL CLIS       1 installed  ▍Registered models      0 models · 0 providers │
+│                                                                              │
+│  ▸ GitHub Copilot  0 models                                                  │
+│  CLI                          No models registered for this CLI yet.         │
+│  providers.json                                                              │
+│                               ▍Configuration source               step 1 / 4 │
+│                                                                              │
+│ [←/→] switch CLI                                                             │
+│                                  Manual configuration                        │
+│                                Bring your own endpoint, protocol and         │
+│                                credentials.                                  │
+│                                                                              │
+│                                ▸ models.dev catalog                          │
+│                                Pick providers and coding models from the     │
+│                                public catalog.                               │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+ ● ready models.dev / copilot               [↑/↓] source · [←/→] CLI · [q] quit

@@ -4,8 +4,7 @@ import Spinner from 'ink-spinner';
 import TextInput from 'ink-text-input';
 import type { ConfiguredModel } from './types.js';
 import { tr } from './i18n.js';
-import { KeyHint, MouseArea, Panel } from './tui-ui.js';
-import { theme } from './tui-theme.js';
+import { KeyHint, MouseArea, Panel, useTheme } from './tui-ui.js';
 import { previewRegisteredEntries, type RegisteredDeleteTarget } from './tui-form.js';
 
 export function RegisteredModelsSummary({
@@ -23,6 +22,7 @@ export function RegisteredModelsSummary({
   onManage: () => void;
   onDelete: (target: RegisteredDeleteTarget) => void;
 }) {
+  const theme = useTheme();
   const { groups, preview, entries } = useMemo(() => {
     const grouped = new Map<string, ConfiguredModel[]>();
     for (const model of models) {
@@ -114,7 +114,7 @@ export function RegisteredModelsSummary({
       {models.length > 0 ? (
         <Box marginTop={1}>
           <MouseArea id="registered-manage" active={keyboardActive && cursor === entries.length} onSelect={onManage}>
-            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between" columnGap={1}>
               <Text color={theme.accent} bold>
                 ▸ {tr('Manage registered models', '管理已注册模型')}
               </Text>
@@ -164,6 +164,7 @@ export function SearchPicker({
   onToggle?: (id: string) => void;
   onConfirm?: (ids: string[]) => void;
 }) {
+  const theme = useTheme();
   const { rows } = useWindowSize();
   const visibleCount = Math.max(4, Math.floor((rows - 14) / 2));
   const [viewport, setViewport] = useState(0);
@@ -301,7 +302,7 @@ export function SearchPicker({
       <Box marginTop={1} flexDirection="column">
         {onConfirm && selectedIds && selectedIds.length > 0 ? (
           <MouseArea id={`picker-confirm-${title}`} active onSelect={() => onConfirm(selectedIds)}>
-            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
+            <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between" columnGap={1}>
               <Text color={theme.accent} bold>
                 ▸ {tr(`Continue with ${selectedIds.length} selected`, `继续（已选 ${selectedIds.length} 个）`)}
               </Text>
@@ -310,7 +311,7 @@ export function SearchPicker({
           </MouseArea>
         ) : null}
         <MouseArea id={`picker-back-${title}`} compact onSelect={onBack}>
-          <Box paddingX={1} justifyContent="space-between">
+          <Box paddingX={1} justifyContent="space-between" columnGap={1}>
             <Text color={theme.muted}>← {tr('Back', '返回')}</Text>
             <Text color={theme.faint}>esc</Text>
           </Box>

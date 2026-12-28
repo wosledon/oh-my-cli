@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Box, Text, measureElement, useInput } from 'ink';
-import { theme, type MouseAreaMetrics } from './tui-theme.js';
+import { createTheme, type MouseAreaMetrics, type Theme } from './tui-theme.js';
+
+export const ThemeContext = React.createContext<Theme>(createTheme('dark'));
+export function useTheme(): Theme {
+  return React.useContext(ThemeContext);
+}
 
 export const MouseRegistryContext = React.createContext<React.MutableRefObject<Map<string, MouseAreaMetrics>> | null>(null);
 export const WheelContext = React.createContext<React.MutableRefObject<((delta: number) => void) | null> | null>(null);
@@ -77,6 +82,7 @@ export function MouseArea({
   dense?: boolean;
 }) {
   const ref = useRef<React.ElementRef<typeof Box>>(null);
+  const theme = useTheme();
   const registry = React.useContext(MouseRegistryContext);
   const scrollOffset = React.useContext(ScrollOffsetContext);
   const scrollIntoView = React.useContext(ScrollIntoViewContext);
@@ -112,6 +118,7 @@ export function MouseArea({
 }
 
 export function Panel({ children, title, aside }: { children: React.ReactNode; title: string; aside?: React.ReactNode }) {
+  const theme = useTheme();
   return (
     <Box aria-label={title} flexDirection="column" marginBottom={1}>
       <Box justifyContent="space-between" marginBottom={1}>
@@ -133,10 +140,12 @@ export function Panel({ children, title, aside }: { children: React.ReactNode; t
 }
 
 export function KeyHint({ children }: { children: React.ReactNode }) {
+  const theme = useTheme();
   return <Text color={theme.faint}>[{children}]</Text>;
 }
 
 export function SummaryRow({ label, value }: { label: string; value: string }) {
+  const theme = useTheme();
   return (
     <Box flexDirection="row" marginBottom={1}>
       <Box width={12}>
@@ -158,6 +167,7 @@ export function HorizontalChoice({
   value: string;
   active?: boolean;
 }) {
+  const theme = useTheme();
   const index = Math.max(0, choices.indexOf(value));
   const label = labels?.[index] ?? choices[index] ?? value;
   return (

@@ -21,6 +21,8 @@ jobs:
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm run test:coverage
+      - name: Lint workflows
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7
       - name: Verify tag matches package version
         run: node -e "const p=require('./package.json'); if(process.env.GITHUB_REF_NAME !== 'v'+p.version) throw new Error('Tag must be v'+p.version)"
 
@@ -59,6 +61,8 @@ jobs:
       - run: npm run build:bundle
       - name: Build executable
         run: node scripts/build-bin.mjs ${{ matrix.platform }} ${{ matrix.arch }}
+      - name: Smoke-test executable
+        run: node scripts/smoke-bin.mjs ${{ matrix.platform }} ${{ matrix.arch }}
       - name: Upload executable
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

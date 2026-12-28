@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
 import packageJson from '../package.json' with { type: 'json' };
-import { createBackup, listBackups, restoreBackup } from './backup.js';
+import { createBackup, listBackups, pruneBackups, restoreBackup } from './backup.js';
 import { applyChangePlan, applyChangePlansWithRollback } from './change.js';
 import { detectTargets } from './detect.js';
 import { diagnoseModels } from './doctor.js';
@@ -430,7 +430,7 @@ function backupCommand(): void {
 }
 
 function backupsCommand(): void {
-  program
+  const command = program
     .command('backups')
     .description('List configuration backups')
     .option('--json', 'Print machine-readable JSON')
@@ -439,6 +439,18 @@ function backupsCommand(): void {
       if (options.json) emitJson({ ok: true, data: backups });
       else if (backups.length === 0) process.stdout.write('No backups found.\n');
       else for (const backup of backups) process.stdout.write(`${backup.id}\t${backup.createdAt}\t${backup.files.length} files\n`);
+    });
+  command
+    .command('prune')
+    .description('Delete old configuration backups')
+    .option('--keep <count>', 'Number of backups to retain', '20')
+    .option('--json', 'Print machine-readable JSON')
+    .action((options) => {
+      const keep = Number(options.keep);
+      if (!Number.isSafeInteger(keep) || keep < 0) fail('invalid_number', '--keep must be a non-negative integer.');
+      const removed = pruneBackups(keep);
+      if (options.json) emitJson({ ok: true, data: { removed, remaining: listBackups().length } });
+      else process.stdout.write(`Removed ${removed.length} backups; ${listBackups().length} remain.\n`);
     });
 }
 
@@ -566,12 +578,18 @@ program
   .version(packageJson.version)
   .option('--debug', 'Print redacted diagnostic details on errors')
   .option('--lang <en|zh>', 'Set the interactive UI language')
+  .option('--theme <name>', 'Set the TUI theme: dark, light, high-contrast, or none')
   .description('Interactive TUI and CLI for adding models to local coding CLIs')
   .showHelpAfterError()
   .hook('preAction', (command) => {
     const locale = command.optsWithGlobals().lang as string | undefined;
     if (locale !== undefined && locale !== 'en' && locale !== 'zh') fail('invalid_locale', '--lang must be "en" or "zh".');
     if (locale) process.env.OH_MY_CLI_LANG = locale;
+    const theme = command.optsWithGlobals().theme as string | undefined;
+    if (theme !== undefined && !['dark', 'light', 'high-contrast', 'none'].includes(theme)) {
+      fail('invalid_theme', '--theme must be dark, light, high-contrast, or none.');
+    }
+    if (theme) process.env.OH_MY_CLI_THEME = theme;
   });
 
 withTargetOptions(

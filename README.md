@@ -37,11 +37,11 @@ Release 提供 Windows x64/arm64、Linux x64/arm64、macOS x64/arm64 独立可�
 指定版本：
 
 ```powershell
-irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.1.0"
+irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.2"
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.1.0
+curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.2
 ```
 
 ### npm 安装
@@ -49,7 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh 
 需要 Node.js 22 或更高版本。
 
 ```powershell
-npm install --global .
+npm install --global @wosledon/oh-my-cli
 ```
 
 验证安装：
@@ -60,6 +60,8 @@ omc doctor --json
 ```
 
 ## 交互式 TUI
+
+![oh-my-cli TUI](https://raw.githubusercontent.com/wosledon/oh-my-cli/main/docs/assets/tui-source.svg)
 
 直接启动（不带子命令时默认进入 TUI）：
 
@@ -76,7 +78,7 @@ TUI 会占满整个终端，并进入 alternate screen，采用左右分栏：
 - 右侧是当前 CLI 的配置工作区。默认自动选中第一个已安装的 CLI。
 - 来源页顶部会列出当前 CLI 已注册的供应商和模型；按 `tab` 聚焦后可用 `↑/↓` 选择、`enter` 删除，也可按 `m` 或点击管理按钮搜索、编辑和删除模型或整个供应商。删除确认页默认聚焦 `Cancel`，需按 `y` 或选中 `Delete permanently` 后按 `enter` 才会删除。
 - 支持鼠标：每一步都有明确的继续/返回按钮；可点击 CLI、来源、已注册模型、搜索结果和表单字段。模型勾选后可点击 Continue，枚举值点击可循环切换，高级选项可直接展开或收起；滚轮滚动右侧内容。
-- 右侧工作区锁定为终端高度，内容超出时可用滚轮或 `PageUp` / `PageDown` 滚动，不会把底部状态栏挤出终端。
+- 右侧工作区锁定为终端高度，内容超出时可用滚轮或 `PageUp` / `PageDown` 滚动；建议至少使用 80 × 18 的终端尺寸。
 
 常用流程：
 
@@ -87,7 +89,7 @@ TUI 会占满整个终端，并进入 alternate screen，采用左右分栏：
 5. 进入 review，按 `enter` 或点击 Apply 批量写入
 6. 写入成功后不会退出：按 `enter` 自动切换到下一个已安装 CLI，按 `a` / `esc` 返回当前 CLI 继续添加模型，按 `q` 退出
 7. 手动填写：在一屏紧凑表单中修改常用字段，高级选项默认折叠；推理支持默认关闭，可在高级选项中开启并设置强度
-8. 使用 `--lang zh` 或 `OH_MY_CLI_LANG=zh` 切换中文 TUI
+8. 使用 `--lang zh` 或 `OH_MY_CLI_LANG=zh` 切换中文 TUI；使用 `--theme light|high-contrast|none` 或 `NO_COLOR` 调整主题
 
 操作键：
 
@@ -117,11 +119,12 @@ omc update [--check] [--json]
 omc doctor [--json]
 omc providers [--search <text>] [--limit <count>] [--refresh] [--json]
 omc models <provider> [--search <text>] [--tool-call-only] [--limit <count>] [--refresh] [--json]
-omc add --target <copilot|qwen|codex|kimi|pi|step|claude> --source <models.dev|manual> ... [--reasoning-effort <low|medium|high|xhigh|max>] [--refresh]
+omc add --target <copilot|qwen|codex|kimi|pi|step|claude> --source <models.dev|manual> ... [--reasoning <true|false>] [--reasoning-effort <level>] [--refresh]
 omc list --target <copilot|qwen|codex|kimi|pi|step|claude> [--json]
 omc remove --target <copilot|qwen|codex|kimi|pi|step|claude> --provider <name> --model <id> [--remove-provider] [--dry-run] [--json]
 omc backup [--target <target>] [--json]
 omc backups [--json]
+omc backups prune [--keep <count>] [--json]
 omc restore <backup-id> [--dry-run] [--json]
 ```
 
@@ -136,11 +139,13 @@ omc update --check
 omc update
 ```
 
-独立二进制安装会下载对应平台和架构的 Release，校验 SHA256 后替换当前可执行文件；npm 安装会执行 `npm install --global oh-my-cli@latest` 对应的指定版本更新。已经是最新版本时不会重复安装。脚本方式运行 `omc update --json` 可获取 `currentVersion`、`targetVersion`、`updateAvailable` 和 `updated` 等机器可读结果。
+独立二进制安装会下载对应平台和架构的 Release，校验 SHA256 后替换当前可执行文件；npm 安装会执行 `npm install --global @wosledon/oh-my-cli@latest` 对应的指定版本更新。已经是最新版本时不会重复安装。脚本方式运行 `omc update --json` 可获取 `currentVersion`、`targetVersion`、`updateAvailable` 和 `updated` 等机器可读结果。
+
+自更新会区分独立二进制、全局 npm、项目本地安装和未知环境。本地或未知安装不会误执行全局更新，而会提示使用对应的包管理器或重新安装。独立程序替换前会运行下载文件的 `--version` 健康检查。
 
 如果设置了 `GH_TOKEN` 或 `GITHUB_TOKEN`，检查更新时只会向 `https://api.github.com` 携带它，以避免 GitHub API 限流；自定义 Release API 地址不会收到 Token。
 
-Release 工作流会生成 GitHub Artifact Attestation。安装 GitHub CLI 后，可设置 `OMC_VERIFY_ATTESTATION=1`，让安装脚本或 `omc update` 在 SHA256 校验后继续验证发布来源。
+Release 工作流会生成 GitHub Artifact Attestation。安装 GitHub CLI 后，可设置 `OH_MY_CLI_VERIFY_ATTESTATION=1`，让安装脚本或 `omc update` 在 SHA256 校验后继续验证发布来源。
 
 ## 备份与恢复
 
@@ -152,6 +157,10 @@ omc restore <backup-id>
 ```
 
 备份默认保存在 `~/.oh-my-cli/backups`，可通过 `OH_MY_CLI_BACKUP_DIR` 修改。设置 `OH_MY_CLI_BACKUP=1` 后，所有实际写入前都会自动创建快照；失败回滚不会删除这些备份。
+
+备份目录和文件使用私有权限。默认保留最近 20 份，可通过 `OH_MY_CLI_BACKUP_KEEP` 调整，或运行 `omc backups prune --keep 10` 手动清理。
+
+卸载可运行仓库中的 `uninstall.sh` 或 `uninstall.ps1`。Unix 安装可设置 `OMC_NO_MODIFY_PATH=1` 跳过 PATH 修改；PowerShell 可使用 `-NoUpdatePath`。
 
 ## 从 models.dev 添加
 
@@ -294,8 +303,9 @@ omc remove --target copilot --provider local --model qwen3-coder --remove-provid
 - `OH_MY_CLI_MODELS_DEV_URL`
 - `OH_MY_CLI_CACHE_DIR` / `OH_MY_CLI_CACHE_TTL_MS` / `OH_MY_CLI_NO_CACHE`
 - `OH_MY_CLI_MODELS_DEV_MAX_BYTES` / `OH_MY_CLI_UPDATE_MAX_BYTES`
-- `OH_MY_CLI_BACKUP` / `OH_MY_CLI_BACKUP_DIR`
-- `OH_MY_CLI_LANG` / `OMC_VERIFY_ATTESTATION` / `OH_MY_CLI_DEBUG`
+- `OH_MY_CLI_BACKUP` / `OH_MY_CLI_BACKUP_DIR` / `OH_MY_CLI_BACKUP_KEEP`
+- `OH_MY_CLI_THEME` / `NO_COLOR` / `OMC_INSTALL_DIR` / `OMC_NO_MODIFY_PATH`
+- `OH_MY_CLI_LANG` / `OH_MY_CLI_VERIFY_ATTESTATION` / `OH_MY_CLI_DEBUG`
 - `GH_TOKEN` 或 `GITHUB_TOKEN`（用于 `omc update` 检查）
 
 各目标均支持对应的路径覆盖参数，例如 `--copilot-config <path>`、`--pi-settings <path>` 和 `--step-config <path>`。
@@ -352,11 +362,15 @@ npm run lint
 npm run format:check
 npm test
 npm run test:coverage
+npm run docs:screenshot
+npm run benchmark:catalog
 npm run build
 npm run dist
 ```
 
 `npm run dist` 会为当前平台生成独立可执行文件到 `dist-bin/`。独立构建使用带完整 ICU 数据的 Node.js SEA 模式，使 Ink TUI 无需安装 Node.js 即可运行。Release 工作流会先运行完整检查，再交叉构建 Windows x64/arm64、Linux x64/arm64、macOS x64/arm64，生成 attestation 并发布到 GitHub Releases。仓库变量 `PUBLISH_NPM=true` 且配置 `NPM_TOKEN` 时，还会发布带 provenance 的 npm 包。
+
+贡献指南见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全问题请按 [SECURITY.md](SECURITY.md) 私下报告，版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 Qwen Code adapter 支持新版 `modelProviders` 配置以及旧版 `providers` 配置。检测到 `modelProviders` 或 `$version: 4` 时，新增和删除操作使用新版 schema，同时保留已有的旧版 provider。
 

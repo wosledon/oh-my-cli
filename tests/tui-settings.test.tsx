@@ -78,6 +78,32 @@ test('registered models can be loaded into the edit form without losing capabili
   assert.equal(form.reasoning, 'true');
   assert.equal(form.reasoningEffort, 'medium');
   assert.equal(form.credentialValue, 'LOCAL_API_KEY');
+  assert.equal(formFromConfiguredModel({ ...model, target: 'codex', protocol: 'openai-responses' }).setDefault, 'true');
+});
+
+test('TUI confirms before leaving a dirty configuration form', async () => {
+  const { lastFrame, stdin, unmount } = render(<TuiApp options={{}} detector={detector} />);
+  try {
+    await tick();
+    stdin.write('1');
+    await tick();
+    stdin.write('\r');
+    await tick();
+    stdin.write('\u001B[B');
+    await tick();
+    stdin.write('changed-model');
+    await tick();
+    stdin.write('\u001B');
+    await waitForFrame(lastFrame, /Discard unsaved changes/);
+    stdin.write('n');
+    await waitForFrame(lastFrame, /changed-model/);
+    stdin.write('\u001B');
+    await waitForFrame(lastFrame, /Discard unsaved changes/);
+    stdin.write('y');
+    await waitForFrame(lastFrame, /Configuration\s+source/);
+  } finally {
+    unmount();
+  }
 });
 
 test('TUI shows a resize prompt instead of clipping a tiny terminal', async () => {
@@ -87,7 +113,7 @@ test('TUI shows a resize prompt instead of clipping a tiny terminal', async () =
     Object.defineProperty(stdout, 'rows', { value: 10, configurable: true });
     stdout.emit('resize');
     await waitForFrame(lastFrame, /Terminal too small/);
-    await waitForFrame(lastFrame, /60 × 14/);
+    await waitForFrame(lastFrame, /80 × 18/);
   } finally {
     unmount();
   }
@@ -96,10 +122,10 @@ test('TUI shows a resize prompt instead of clipping a tiny terminal', async () =
 test('TUI avoids full-screen frames and keeps navigation visible', async () => {
   const { lastFrame, stdin, stdout, unmount } = render(<TuiApp options={{}} detector={detector} />);
   try {
-    Object.defineProperty(stdout, 'rows', { value: 16, configurable: true });
+    Object.defineProperty(stdout, 'rows', { value: 20, configurable: true });
     stdout.emit('resize');
     await tick();
-    assert.ok((lastFrame() ?? '').split('\n').length < 16);
+    assert.ok((lastFrame() ?? '').split('\n').length < 20);
     stdin.write('1');
     await tick();
     stdin.write('\r');
