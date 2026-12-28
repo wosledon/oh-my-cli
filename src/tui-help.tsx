@@ -8,12 +8,14 @@ import { KeyHint, MouseArea, Panel, useTheme } from './tui-ui.js';
 export function HelpPanel({
   locale,
   themeName,
+  error,
   onLocale,
   onTheme,
   onClose,
 }: {
   locale: Locale;
   themeName: ThemeName;
+  error?: string;
   onLocale: () => void;
   onTheme: () => void;
   onClose: () => void;
@@ -32,7 +34,7 @@ export function HelpPanel({
           <KeyHint>tab</KeyHint> {t('field')} · <KeyHint>←/→</KeyHint> {t('choice')} · <KeyHint>ctrl+s</KeyHint> {t('review')}
         </Text>
         <Text>
-          <KeyHint>?</KeyHint> {t('help')} · <KeyHint>ctrl+c</KeyHint> {t('quit')}
+          <KeyHint>ctrl+r</KeyHint> {t('reset-field')} · <KeyHint>?</KeyHint> {t('help')} · <KeyHint>ctrl+c</KeyHint> {t('quit')}
         </Text>
       </Box>
       <Box marginTop={1} flexDirection="column">
@@ -53,6 +55,7 @@ export function HelpPanel({
           <Text color={theme.muted}>{t('close')} (esc)</Text>
         </MouseArea>
       </Box>
+      {error ? <Text color={theme.red}>{error}</Text> : null}
     </Panel>
   );
 }

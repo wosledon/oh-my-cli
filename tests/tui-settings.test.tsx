@@ -193,7 +193,11 @@ test('TUI saves the selected reasoning effort for a manual model', async () => {
   const config = path.join(directory, 'providers.json');
   const settings = path.join(directory, 'settings.json');
   const previousSettings = process.env.OH_MY_CLI_COPILOT_SETTINGS;
+  const previousBackup = process.env.OH_MY_CLI_BACKUP;
+  const previousBackupDir = process.env.OH_MY_CLI_BACKUP_DIR;
   process.env.OH_MY_CLI_COPILOT_SETTINGS = settings;
+  process.env.OH_MY_CLI_BACKUP = '1';
+  process.env.OH_MY_CLI_BACKUP_DIR = path.join(directory, 'backups');
   const { lastFrame, stdin, unmount } = render(<TuiApp options={{ copilotConfig: config }} detector={detector} />);
   try {
     await tick();
@@ -203,6 +207,11 @@ test('TUI saves the selected reasoning effort for a manual model', async () => {
     await tick();
     stdin.write('\u001B[B');
     await tick();
+    stdin.write('custom-model');
+    await waitForFrame(lastFrame, /Model ID \*/);
+    stdin.write('\u0012');
+    await tick();
+    assert.doesNotMatch(lastFrame() ?? '', /Model ID \*/);
     stdin.write('custom-model');
     await waitForFrame(lastFrame, /Model ID \*/);
     stdin.write('\u001B[B');
@@ -240,10 +249,20 @@ test('TUI saves the selected reasoning effort for a manual model', async () => {
     };
     assert.deepEqual(providers.models[0]?.capabilities.supports.reasoning_effort, ['low', 'medium', 'high', 'xhigh', 'max']);
     assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).effortLevel, 'high');
+    stdin.write('u');
+    await waitForFrame(lastFrame, /Undo this change/);
+    stdin.write('y');
+    await waitForFrame(lastFrame, /Restored backup/);
+    assert.equal(fs.existsSync(config), false);
+    assert.equal(fs.existsSync(settings), false);
   } finally {
     unmount();
     if (previousSettings === undefined) delete process.env.OH_MY_CLI_COPILOT_SETTINGS;
     else process.env.OH_MY_CLI_COPILOT_SETTINGS = previousSettings;
+    if (previousBackup === undefined) delete process.env.OH_MY_CLI_BACKUP;
+    else process.env.OH_MY_CLI_BACKUP = previousBackup;
+    if (previousBackupDir === undefined) delete process.env.OH_MY_CLI_BACKUP_DIR;
+    else process.env.OH_MY_CLI_BACKUP_DIR = previousBackupDir;
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });

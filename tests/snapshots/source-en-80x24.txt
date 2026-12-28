@@ -1,4 +1,4 @@
- ◆ oh-my-cli / models                                                 ▸ Copilot
+ ◆ oh-my-cli / models                                               ? ▸ Copilot
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │                                                                              │
 │ LOCAL CLIS       1 installed  ▍Configuration source               step 1 / 4 │
@@ -17,7 +17,7 @@
 │                                                                              │
 │                                ↑ more             2 / 2              more ↓  │
 │                                                                              │
-│                                 ?   ▸ Browse models.dev                      │
+│                                 ▸ Browse models.dev                          │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
  ● ready models.dev / copilot               [↑/↓] source · [←/→] CLI · [q] quit

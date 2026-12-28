@@ -1,4 +1,4 @@
- ◆ oh-my-cli / models
+ ◆ oh-my-cli / models                                    ?
 ┌──────────────────────────────────────────────────────────┐
 │                                                          │
 │ ▍Terminal too small                              80 × 18 │

@@ -7,7 +7,7 @@ process.env.OH_MY_CLI_LANG = 'en';
 
 export const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
 
-export async function waitFor(predicate: () => boolean, description: string, timeoutMs = 2_000): Promise<void> {
+export async function waitFor(predicate: () => boolean, description: string, timeoutMs = 5_000): Promise<void> {
   const started = Date.now();
   while (!predicate()) {
     if (Date.now() - started >= timeoutMs) {

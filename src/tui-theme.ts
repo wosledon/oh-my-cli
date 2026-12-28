@@ -6,6 +6,8 @@ export interface MouseAreaMetrics {
   onSelect: () => void;
 }
 
+import { readPreferences } from './preferences.js';
+
 export type ThemeName = 'dark' | 'light' | 'high-contrast' | 'none';
 export type Theme = Record<
   | 'bg'
@@ -91,7 +93,9 @@ const noColor: Theme = {
 export function resolveThemeName(): ThemeName {
   if (process.env.NO_COLOR !== undefined) return 'none';
   const configured = process.env.OH_MY_CLI_THEME;
-  return configured === 'light' || configured === 'high-contrast' || configured === 'none' ? configured : 'dark';
+  if (configured === 'dark' || configured === 'light' || configured === 'high-contrast' || configured === 'none') return configured;
+  const preferred = readPreferences().theme;
+  return preferred === 'dark' || preferred === 'light' || preferred === 'high-contrast' || preferred === 'none' ? preferred : 'dark';
 }
 
 export function createTheme(name = resolveThemeName()): Theme {

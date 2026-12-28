@@ -37,11 +37,11 @@ Release 提供 Windows x64/arm64、Linux x64/arm64、macOS x64/arm64 独立可�
 指定版本：
 
 ```powershell
-irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.7"
+irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.8"
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.7
+curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.8
 ```
 
 ### npm 安装
@@ -306,6 +306,7 @@ omc remove --target copilot --provider local --model qwen3-coder --remove-provid
 - `OH_MY_CLI_BACKUP` / `OH_MY_CLI_BACKUP_DIR` / `OH_MY_CLI_BACKUP_KEEP`
 - `OH_MY_CLI_THEME` / `NO_COLOR` / `OMC_INSTALL_DIR` / `OMC_NO_MODIFY_PATH`
 - `OH_MY_CLI_LANG` / `OH_MY_CLI_VERIFY_ATTESTATION` / `OH_MY_CLI_DEBUG`
+- `OH_MY_CLI_PREFERENCES`（语言和主题偏好，默认 `~/.oh-my-cli/preferences.json`）
 - `GH_TOKEN` 或 `GITHUB_TOKEN`（用于 `omc update` 检查）
 
 各目标均支持对应的路径覆盖参数，例如 `--copilot-config <path>`、`--pi-settings <path>` 和 `--step-config <path>`。

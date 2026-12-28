@@ -63,19 +63,57 @@ export function applyChangePlansWithRollback(planFactories: Array<() => ChangePl
     }
     return { plans: applied, ...(backup ? { backupId: backup.id } : {}) };
   } catch (error) {
-    const rollbackErrors: string[] = [];
-    for (const snapshot of Array.from(snapshots.values()).reverse()) {
-      try {
-        if (snapshot.content === null) fs.rmSync(snapshot.path, { force: true });
-        else atomicWriteBuffer(snapshot.path, snapshot.content);
-      } catch (rollbackError) {
-        rollbackErrors.push(`${snapshot.path}: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`);
+    rollbackSnapshots(snapshots, error);
+  }
+}
+
+function rollbackSnapshots(snapshots: Map<string, FileSnapshot>, error: unknown): never {
+  const rollbackErrors: string[] = [];
+  for (const snapshot of Array.from(snapshots.values()).reverse()) {
+    try {
+      if (snapshot.content === null) fs.rmSync(snapshot.path, { force: true });
+      else atomicWriteBuffer(snapshot.path, snapshot.content);
+    } catch (rollbackError) {
+      rollbackErrors.push(`${snapshot.path}: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`);
+    }
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  if (rollbackErrors.length > 0) {
+    throw new Error(`${message} Rollback failed: ${rollbackErrors.join('; ')}`, { cause: error });
+  }
+  throw new Error(`${message} All changes from this batch were rolled back.`, { cause: error });
+}
+
+export async function applyChangePlansWithRollbackAsync(
+  planFactories: Array<() => ChangePlan>,
+  onProgress?: (completed: number, total: number) => void,
+): Promise<ApplyBatchResult> {
+  const snapshots = new Map<string, FileSnapshot>();
+  const applied: ChangePlan[] = [];
+  let backup: BackupManifest | undefined;
+  try {
+    for (const createPlan of planFactories) {
+      const plan = createPlan();
+      for (const change of plan.changes) {
+        const filePath = expandHome(change.path);
+        if (!snapshots.has(filePath)) {
+          snapshots.set(filePath, {
+            path: filePath,
+            content: fs.existsSync(filePath) ? fs.readFileSync(filePath) : null,
+          });
+          if (process.env.OH_MY_CLI_BACKUP === '1') {
+            backup ??= createBackup();
+            addBackupFile(backup, filePath);
+          }
+        }
       }
+      applyChangePlan(plan, false);
+      applied.push(plan);
+      onProgress?.(applied.length, planFactories.length);
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
-    const message = error instanceof Error ? error.message : String(error);
-    if (rollbackErrors.length > 0) {
-      throw new Error(`${message} Rollback failed: ${rollbackErrors.join('; ')}`, { cause: error });
-    }
-    throw new Error(`${message} All changes from this batch were rolled back.`, { cause: error });
+    return { plans: applied, ...(backup ? { backupId: backup.id } : {}) };
+  } catch (error) {
+    rollbackSnapshots(snapshots, error);
   }
 }

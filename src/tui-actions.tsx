@@ -58,18 +58,9 @@ function SecondaryAction({
   );
 }
 
-export function SourceActions({
-  source,
-  onContinue,
-  onHelp,
-}: {
-  source: 'models.dev' | 'manual';
-  onContinue: () => void;
-  onHelp: () => void;
-}): React.ReactElement {
+export function SourceActions({ source, onContinue }: { source: 'models.dev' | 'manual'; onContinue: () => void }): React.ReactElement {
   return (
     <ActionBar>
-      <SecondaryAction id="source-help" label="?" onSelect={onHelp} />
       <PrimaryAction
         id="source-continue"
         label={source === 'models.dev' ? t('browse-models-dev') : t('configure-manually')}
@@ -134,13 +125,17 @@ export function DoneActions({
   target,
   candidate,
   actionCursor,
+  backupId,
   onContinue,
+  onUndo,
   onQuit,
 }: {
   target: TargetId;
   candidate?: TargetId;
   actionCursor: number;
+  backupId?: string;
   onContinue: (switchTarget: boolean) => void;
+  onUndo: () => void;
   onQuit: () => void;
 }): React.ReactElement {
   const canSwitchTarget = Boolean(candidate && candidate !== target);
@@ -158,6 +153,7 @@ export function DoneActions({
         />
       ) : null}
       <PrimaryAction id="done-continue" label={primaryLabel} onSelect={() => onContinue(true)} active={actionCursor === 0} />
+      {backupId ? <SecondaryAction id="done-undo" label={`${t('undo')} (u)`} onSelect={onUndo} /> : null}
       <SecondaryAction id="done-quit" label={t('quit')} onSelect={onQuit} active={actionCursor === (canSwitchTarget ? 2 : 1)} />
     </ActionBar>
   );

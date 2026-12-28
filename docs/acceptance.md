@@ -39,10 +39,15 @@ For each environment:
 - [ ] Leaving a dirty form asks for confirmation.
 - [ ] Review shows capabilities, redacted file changes, and warnings.
 - [ ] Review supports Changed only and collapsible file diffs with Show more/less.
+- [ ] File diffs support `tab`, arrow keys, `enter`, and `m` without triggering Apply.
 - [ ] Primary actions remain visible while scrolling, and the scroll position is shown.
+- [ ] `ctrl+r` restores the current field and clears its error and dirty marker.
 - [ ] Applying a model succeeds and shows the written files and optional backup ID.
 - [ ] `?` opens help; `l` and `t` switch language and theme without restarting.
+- [ ] Language and theme preferences persist across restarts and respect CLI/environment overrides.
 - [ ] `d` sets a registered model as default and displays the default badge.
+- [ ] `u` on the success page confirms and restores the pre-write backup.
+- [ ] Multi-model apply shows completed/total progress and rolls back on failure.
 - [ ] Editing a registered model preserves unspecified capabilities and credentials.
 - [ ] Deleting a model or provider requires confirmation and refreshes the registered list.
 

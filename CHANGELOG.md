@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.8 - 2026-12-28
+
+### Added
+
+- Keyboard navigation for Review diffs, including expand/collapse and Show more/less.
+- Undo support on the success page with confirmation and backup restoration.
+- Persistent language and theme preferences with CLI/environment overrides.
+- A global help entry on every page and `ctrl+r` to reset the current field.
+- Completed/total progress for asynchronous multi-model writes.
+- More robust action-cursor handling and TTY test timing.
+
 ## 0.4.7 - 2026-12-28
 
 ### Added

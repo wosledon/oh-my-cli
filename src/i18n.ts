@@ -1,3 +1,5 @@
+import { readPreferences } from './preferences.js';
+
 export type Locale = 'en' | 'zh';
 
 export const messages = {
@@ -62,6 +64,7 @@ export const messages = {
   detecting: ['detecting', '检测中'],
   'detecting-installed-clis': ['Detecting installed CLIs…', '正在检测已安装的 CLI…'],
   'discard-changes-y': ['Discard changes (y)', '放弃修改 (y)'],
+  'diff-navigation': ['tab: navigate · enter: expand · m: more · esc: back', 'tab：导航 · enter：展开 · m：更多 · esc：返回'],
   'discard-unsaved-changes': ['Discard unsaved changes?', '放弃未保存的修改？'],
   edit: ['edit', '编辑'],
   'edit-settings': ['Edit settings', '编辑设置'],
@@ -146,6 +149,7 @@ export const messages = {
   'resize-to-at-least-80-columns-18-rows': ['Resize to at least 80 columns × 18 rows.', '请调整到至少 80 列 × 18 行。'],
   'retry-r': ['Retry (r)', '重试 (r)'],
   review: ['review', '检查'],
+  'reset-field': ['Reset field', '重置字段'],
   'review-changes': ['Review changes', '检查变更'],
   'review-configuration': ['Review configuration', '检查配置'],
   run: ['run', '执行'],
@@ -179,6 +183,9 @@ export const messages = {
   ],
   'tool-calling': ['Tool calling', '工具调用'],
   tools: ['Tools', '工具调用'],
+  undo: ['Undo', '撤销'],
+  'undo-confirm': ['Undo this change?', '撤销本次修改？'],
+  'undo-warning': ['This restores files from the selected backup.', '这将从所选备份恢复文件。'],
   'unknown-error': ['Unknown error', '未知错误'],
   'use-this-for-local-or-unauthenticated-endpoints': ['Use this for local or unauthenticated endpoints.', '适用于本地或无需认证的接口。'],
   vision: ['Vision', '视觉'],
@@ -195,6 +202,8 @@ const byEnglish = Object.fromEntries(Object.values(messages).map(([english, chin
 export function currentLocale(): Locale {
   const configured = process.env.OH_MY_CLI_LANG?.toLowerCase();
   if (configured === 'zh' || configured === 'en') return configured;
+  const preferred = readPreferences().locale;
+  if (preferred) return preferred;
   const environment = process.env.LC_ALL ?? process.env.LC_MESSAGES ?? process.env.LANG ?? '';
   return environment.toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import React, { useState } from 'react';
 import { applyEdits, modify } from 'jsonc-parser';
-import { Box, Text } from 'ink';
+import { Box, Text, useInput } from 'ink';
 import { t } from './i18n.js';
 import { MouseArea, useTheme } from './tui-ui.js';
 import { compactPath } from './tui-form.js';
@@ -62,11 +62,22 @@ function diffLines(before: string, after: string): DiffLine[] {
 export function ReviewChanges({
   plans,
   defaultExpanded = false,
+  active = false,
+  onActiveChange,
 }: {
   plans: ChangePlan[];
   defaultExpanded?: boolean;
+  active?: boolean;
+  onActiveChange?: (active: boolean) => void;
 }): React.ReactElement | null {
   const theme = useTheme();
+  const [internalActive, setInternalActive] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  const isActive = active || internalActive;
+  const updateActive = (next: boolean) => {
+    setInternalActive(next);
+    onActiveChange?.(next);
+  };
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(defaultExpanded ? ['*'] : []));
   const [showAll, setShowAll] = useState<Set<string>>(new Set());
   const toggle = (key: string, setter: React.Dispatch<React.SetStateAction<Set<string>>>) => {
@@ -79,6 +90,26 @@ export function ReviewChanges({
     });
   };
   const changes = plans.flatMap((plan) => plan.changes.map((change) => ({ selector: plan.selector, change })));
+  useInput((input, key) => {
+    if (!isActive) {
+      if (key.tab) updateActive(true);
+      return;
+    }
+    if (key.escape || key.tab) {
+      updateActive(false);
+      return;
+    }
+    if (key.upArrow) setCursor((current) => Math.max(0, current - 1));
+    if (key.downArrow) setCursor((current) => Math.min(changes.length - 1, current + 1));
+    if (key.return) {
+      const selected = changes[cursor];
+      if (selected) toggle(`${selected.selector ?? 'change'}-${selected.change.path}-${cursor}`, setExpanded);
+    }
+    if (input === 'm') {
+      const selected = changes[cursor];
+      if (selected) toggle(`${selected.selector ?? 'change'}-${selected.change.path}-${cursor}`, setShowAll);
+    }
+  });
   if (changes.length === 0) return null;
   return (
     <Box flexDirection="column" marginTop={1}>
@@ -95,7 +126,16 @@ export function ReviewChanges({
         const removed = lines.filter((line) => line.kind === '-').length;
         return (
           <Box key={key} flexDirection="column" marginTop={1}>
-            <MouseArea id={`review-file-${index}`} compact onSelect={() => toggle(key, setExpanded)}>
+            <MouseArea
+              id={`review-file-${index}`}
+              compact
+              active={isActive && cursor === index}
+              onSelect={() => {
+                setCursor(index);
+                updateActive(true);
+                toggle(key, setExpanded);
+              }}
+            >
               <Box justifyContent="space-between" columnGap={1}>
                 <Text color={theme.accent}>
                   {isExpanded ? '▾' : '▸'} {compactPath(change.path)}
@@ -123,6 +163,7 @@ export function ReviewChanges({
           </Box>
         );
       })}
+      <Text color={theme.faint}>{t('diff-navigation')}</Text>
     </Box>
   );
 }

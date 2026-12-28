@@ -35,11 +35,11 @@ Releases include standalone executables for Windows x64/arm64, Linux x64/arm64, 
 Install a specific version:
 
 ```powershell
-irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.7"
+irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.8"
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.7
+curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.8
 ```
 
 ### npm install
@@ -303,6 +303,7 @@ omc remove --target copilot --provider local --model qwen3-coder --remove-provid
 - `OH_MY_CLI_BACKUP`, `OH_MY_CLI_BACKUP_DIR`, `OH_MY_CLI_BACKUP_KEEP`
 - `OH_MY_CLI_THEME`, `NO_COLOR`, `OMC_INSTALL_DIR`, `OMC_NO_MODIFY_PATH`
 - `OH_MY_CLI_LANG`, `OH_MY_CLI_VERIFY_ATTESTATION`, `OH_MY_CLI_DEBUG`
+- `OH_MY_CLI_PREFERENCES` (language/theme preferences, default `~/.oh-my-cli/preferences.json`)
 - `GH_TOKEN` or `GITHUB_TOKEN` (for `omc update` checks)
 
 Per-target path overrides such as `--copilot-config <path>`, `--pi-settings <path>`, and `--step-config <path>` are available for every command.

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, test } from 'node:test';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { parse as parseToml } from 'smol-toml';
-import { applyChangePlan, applyChangePlansWithRollback } from '../src/change.js';
+import { applyChangePlan, applyChangePlansWithRollback, applyChangePlansWithRollbackAsync } from '../src/change.js';
 import { addClaudeModel } from '../src/claude.js';
 import { addCodexModel, removeCodexModel } from '../src/codex.js';
 import { addKimiModel } from '../src/kimi.js';
@@ -248,6 +248,26 @@ test('change plans reject duplicate writes to the same path across kinds', () =>
     ],
   };
   assert.throws(() => applyChangePlan(plan, false), /duplicate writes/);
+});
+
+test('async batch apply reports progress for every plan', async () => {
+  const directory = tempDir();
+  const plans: ChangePlan[] = ['one', 'two'].map((name) => ({
+    target: 'copilot',
+    action: 'add',
+    warnings: [],
+    changes: [{ kind: 'json', path: path.join(directory, `${name}.json`), after: { name } }],
+  }));
+  const progress: number[][] = [];
+  const result = await applyChangePlansWithRollbackAsync(
+    plans.map((plan) => () => plan),
+    (completed, total) => progress.push([completed, total]),
+  );
+  assert.equal(result.plans.length, 2);
+  assert.deepEqual(progress, [
+    [1, 2],
+    [2, 2],
+  ]);
 });
 
 test('batch apply restores existing files and removes new files after failure', () => {
