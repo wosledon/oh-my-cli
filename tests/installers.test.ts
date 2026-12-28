@@ -101,7 +101,7 @@ test('Unix sandbox supports install, upgrade and uninstall', { skip: process.pla
     const bytes = fs.readFileSync(archive);
     const assets = {
       [archiveName]: bytes,
-      SHA256SUMS: Buffer.from(`${createHash('sha256').update(bytes).digest('hex')}  ${archiveName}\n`),
+      SHA256SUMS: Buffer.from(`${createHash('sha256').update(bytes).digest('hex')}  ./${archiveName}\n`),
     };
     await withServer(assets, async (base) => {
       const env = {
@@ -141,7 +141,7 @@ test('Windows sandbox supports install, upgrade and uninstall', { skip: process.
     const bytes = fs.readFileSync(archive);
     const assets = {
       [archiveName]: bytes,
-      SHA256SUMS: Buffer.from(`${createHash('sha256').update(bytes).digest('hex')}  ${archiveName}\n`),
+      SHA256SUMS: Buffer.from(`${createHash('sha256').update(bytes).digest('hex')}  ./${archiveName}\n`),
     };
     await withServer(assets, async (base) => {
       const env = { ...process.env, OMC_RELEASE_BASE_URL: base, OH_MY_CLI_VERIFY_ATTESTATION: '0' };

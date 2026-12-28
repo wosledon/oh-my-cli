@@ -26,7 +26,7 @@ try {
   & curl.exe -fsSL --retry 2 --max-time 60 --noproxy 127.0.0.1,localhost -H "User-Agent: oh-my-cli-installer" "$Base/SHA256SUMS" -o (Join-Path $DownloadDir "SHA256SUMS")
   if ($LASTEXITCODE -ne 0) { throw "Could not download SHA256SUMS." }
 
-  $Expected = (Get-Content (Join-Path $DownloadDir "SHA256SUMS") | Where-Object { $_ -match "\s$Asset$" } | Select-Object -First 1) -split "\s+" | Select-Object -First 1
+  $Expected = (Get-Content (Join-Path $DownloadDir "SHA256SUMS") | Where-Object { $_ -match "\s(?:\./)?$Asset$" } | Select-Object -First 1) -split "\s+" | Select-Object -First 1
   if (-not $Expected) { throw "Checksum for $Asset was not found." }
   $Actual = (Get-FileHash -Algorithm SHA256 (Join-Path $DownloadDir $Asset)).Hash.ToLowerInvariant()
   if ($Expected -ne $Actual) { throw "Checksum verification failed for $Asset." }

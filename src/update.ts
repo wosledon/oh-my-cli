@@ -165,7 +165,7 @@ async function sha256(filePath: string): Promise<string> {
 function expectedChecksum(contents: string, assetName: string): string {
   for (const line of contents.split(/\r?\n/)) {
     const match = /^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(line.trim());
-    if (match?.[2] === assetName) return match[1]!.toLowerCase();
+    if (match?.[2] === assetName || match?.[2] === `./${assetName}`) return match[1]!.toLowerCase();
   }
   fail('update_failed', `Checksum for ${assetName} was not found.`);
 }

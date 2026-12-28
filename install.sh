@@ -32,7 +32,7 @@ cd "$TMP_DIR"
 
 curl -fsSL -H "User-Agent: oh-my-cli-installer" "$BASE/$ASSET" -o "$ASSET"
 curl -fsSL -H "User-Agent: oh-my-cli-installer" "$BASE/SHA256SUMS" -o SHA256SUMS
-EXPECTED=$(awk -v asset="$ASSET" '$2 == asset { print $1 }' SHA256SUMS)
+EXPECTED=$(awk -v asset="$ASSET" '$2 == asset || $2 == "./" asset { print $1 }' SHA256SUMS)
 if [ -z "$EXPECTED" ]; then
   echo "Checksum for $ASSET was not found." >&2
   exit 1

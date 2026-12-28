@@ -184,7 +184,7 @@ test('binary update reports extraction failures without replacing the executable
       release,
       async (input) =>
         String(input).endsWith('SHA256SUMS')
-          ? new Response(`${checksum}  ${assetName}\n`, { status: 200 })
+          ? new Response(`${checksum}  ./${assetName}\n`, { status: 200 })
           : new Response(archive, { status: 200 }),
       target,
     ),
