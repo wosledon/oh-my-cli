@@ -75,6 +75,39 @@ export function compareVersions(left: string, right: string): number {
   return 0;
 }
 
+async function fetchReleaseFromRedirect(fetchImpl: Fetch): Promise<Release> {
+  const latestUrl = `https://github.com/${REPOSITORY}/releases/latest`;
+  let response: Response;
+  try {
+    response = await fetchImpl(latestUrl, {
+      method: 'HEAD',
+      redirect: 'manual',
+      headers: { 'User-Agent': 'oh-my-cli-updater' },
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (error) {
+    fail('update_check_failed', `Could not check for updates: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const location = response.headers.get('location');
+  if (!location) fail('update_check_failed', 'GitHub did not redirect to a release tag.');
+  const releaseUrl = new URL(location, latestUrl);
+  const match = new RegExp(`^/${REPOSITORY}/releases/tag/([^/]+)$`).exec(releaseUrl.pathname);
+  if (!match?.[1]) fail('update_check_failed', 'GitHub returned an invalid release redirect.');
+  const tag = match[1];
+  const version = normalizeVersion(tag);
+  const names = [
+    'omc-windows-x64.zip',
+    'omc-windows-arm64.zip',
+    'omc-linux-x64.tar.gz',
+    'omc-linux-arm64.tar.gz',
+    'omc-macos-x64.tar.gz',
+    'omc-macos-arm64.tar.gz',
+    'SHA256SUMS',
+  ];
+  const assets = new Map(names.map((name) => [name, `https://github.com/${REPOSITORY}/releases/download/${tag}/${name}`]));
+  return { version, url: releaseUrl.toString(), assets };
+}
+
 export async function fetchLatestRelease(fetchImpl: Fetch = fetch): Promise<Release> {
   const apiUrl = validateHttpUrl(process.env.OH_MY_CLI_RELEASE_API_URL ?? DEFAULT_RELEASE_API_URL);
   const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
@@ -94,7 +127,10 @@ export async function fetchLatestRelease(fetchImpl: Fetch = fetch): Promise<Rele
   } catch (error) {
     fail('update_check_failed', `Could not check for updates: ${error instanceof Error ? error.message : String(error)}`);
   }
-  if (!response.ok) fail('update_check_failed', `Could not check for updates: GitHub returned HTTP ${response.status}.`);
+  if (!response.ok) {
+    if (response.status === 403 && apiUrl === DEFAULT_RELEASE_API_URL) return fetchReleaseFromRedirect(fetchImpl);
+    fail('update_check_failed', `Could not check for updates: GitHub returned HTTP ${response.status}.`);
+  }
   let payload: unknown;
   try {
     payload = JSON.parse(await readResponseText(response, 1024 * 1024));

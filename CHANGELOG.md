@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.6 - 2026-12-28
+
+### Fixed
+
+- Self-update now falls back to GitHub Release redirects when the unauthenticated GitHub API is rate-limited with HTTP 403.
+
 ## 0.4.5 - 2026-12-28
 
 ### Fixed

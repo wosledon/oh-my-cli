@@ -193,6 +193,38 @@ test('binary update reports extraction failures without replacing the executable
   assert.equal(fs.readFileSync(target, 'utf8'), 'old executable');
 });
 
+test('fetchLatestRelease falls back to release redirects when the API is rate-limited', async (t) => {
+  const previousApi = process.env.OH_MY_CLI_RELEASE_API_URL;
+  const previousGh = process.env.GH_TOKEN;
+  const previousGitHub = process.env.GITHUB_TOKEN;
+  delete process.env.OH_MY_CLI_RELEASE_API_URL;
+  delete process.env.GH_TOKEN;
+  delete process.env.GITHUB_TOKEN;
+  t.after(() => {
+    if (previousApi === undefined) delete process.env.OH_MY_CLI_RELEASE_API_URL;
+    else process.env.OH_MY_CLI_RELEASE_API_URL = previousApi;
+    if (previousGh === undefined) delete process.env.GH_TOKEN;
+    else process.env.GH_TOKEN = previousGh;
+    if (previousGitHub === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = previousGitHub;
+  });
+  let calls = 0;
+  const release = await fetchLatestRelease(async (input, init) => {
+    calls += 1;
+    if (calls === 1) return new Response('rate limited', { status: 403 });
+    assert.equal(String(input), 'https://github.com/wosledon/oh-my-cli/releases/latest');
+    assert.equal(init?.method, 'HEAD');
+    assert.equal(init?.redirect, 'manual');
+    return new Response(null, { status: 302, headers: { location: '/wosledon/oh-my-cli/releases/tag/v0.4.5' } });
+  });
+  assert.equal(release.version, '0.4.5');
+  assert.equal(
+    release.assets.get('omc-linux-x64.tar.gz'),
+    'https://github.com/wosledon/oh-my-cli/releases/download/v0.4.5/omc-linux-x64.tar.gz',
+  );
+  assert.equal(calls, 2);
+});
+
 test('fetchLatestRelease does not send a GitHub token to a custom endpoint', async (t) => {
   let authorization: string | undefined;
   const server = http.createServer((request, response) => {
