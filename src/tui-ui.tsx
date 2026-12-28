@@ -33,8 +33,8 @@ export function ScrollView({ children }: { children: React.ReactNode }) {
   }, [wheel, maxOffset]);
 
   return (
-    <Box ref={viewportRef} flexGrow={1} overflowY="hidden">
-      <Box ref={contentRef} contentOffsetY={offset}>
+    <Box ref={viewportRef} flexDirection="column" flexGrow={1} overflowY="hidden">
+      <Box ref={contentRef} flexDirection="column" flexShrink={0} contentOffsetY={offset}>
         {children}
       </Box>
     </Box>

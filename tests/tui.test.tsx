@@ -315,7 +315,7 @@ test('TUI keeps advanced fields collapsed until navigation reaches the end', asy
       stdin.write('\u001B[B');
       await tick();
     }
-    assert.match(lastFrame() ?? '', /Context window/);
+    assert.match(lastFrame() ?? '', /Provider display name/);
   } finally {
     unmount();
   }

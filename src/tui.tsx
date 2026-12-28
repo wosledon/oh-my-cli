@@ -671,14 +671,14 @@ export function TuiApp({
           credential,
           contextWindow: source === 'models.dev'
             ? selectedModel?.limit?.context
-            : parsePositiveInt(values.contextWindow, 'Context window'),
+            : values.contextWindow.trim() ? parsePositiveInt(values.contextWindow, 'Context window') : undefined,
           outputLimit: source === 'models.dev'
             ? selectedModel?.limit?.output
-            : parsePositiveInt(values.outputLimit, 'Output limit'),
+            : values.outputLimit.trim() ? parsePositiveInt(values.outputLimit, 'Output limit') : undefined,
           vision: source === 'models.dev' ? selectedModel ? modelHasVision(selectedModel) : undefined : parseBoolean(values.vision, 'Vision support'),
           tools: source === 'models.dev' ? selectedModel?.tool_call ?? true : parseBoolean(values.tools, 'Tool calling'),
           reasoning: source === 'models.dev' ? selectedModel?.reasoning : Boolean(selectedEffort),
-          reasoningEffort: source === 'models.dev' && selectedModelIds.length === 1 ? selectedEffort : undefined,
+          reasoningEffort: source === 'manual' || selectedModelIds.length === 1 ? selectedEffort : undefined,
           reasoningEfforts: source === 'models.dev'
             ? selectedModel ? modelEffortLevels(selectedModel) : undefined
             : selectedEffort ? [selectedEffort] : undefined,
@@ -1147,7 +1147,7 @@ export function TuiApp({
   return (
     <MouseRegistryContext.Provider value={mouseRegistry}>
       <WheelContext.Provider value={wheelScroll}>
-        <Box flexDirection="column" width={columns} height={rows} backgroundColor={theme.bg}>
+        <Box flexDirection="column" width={columns} height={Math.max(1, rows - 1)} backgroundColor={theme.bg}>
           <Box height={1} backgroundColor={theme.surfaceRaised} paddingX={1} justifyContent="space-between">
             <Box flexDirection="row">
               <Text color={theme.accent} bold>◆</Text>
@@ -1224,7 +1224,7 @@ export function TuiApp({
               </Box>
             </Box>
             <Box flexDirection="column" flexGrow={1} minWidth={0} paddingX={1} paddingY={1} overflowX="hidden" overflowY="hidden">
-              <ScrollView>{content}</ScrollView>
+              <ScrollView key={step}>{content}</ScrollView>
             </Box>
           </Box>
           <Box height={1} backgroundColor={theme.surfaceRaised} paddingX={1} justifyContent="space-between">

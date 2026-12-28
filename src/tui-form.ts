@@ -119,7 +119,7 @@ export function defaultForm(
     outputLimit: String(selectedModel?.limit?.output ?? ''),
     vision: String(selectedModel ? modelHasVision(selectedModel) : false),
     tools: String(selectedModel?.tool_call ?? true),
-    reasoningEffort: modelEffortLevels(selectedModel ?? { id: '', name: '' })[0] ?? '',
+    reasoningEffort: selectedModel ? modelEffortLevels(selectedModel)[0] ?? '' : 'low',
     setDefault: 'false',
   };
 }
