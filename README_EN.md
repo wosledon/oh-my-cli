@@ -35,11 +35,11 @@ Releases include standalone executables for Windows x64/arm64, Linux x64/arm64, 
 Install a specific version:
 
 ```powershell
-irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.2"
+irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.3"
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.2
+curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.3
 ```
 
 ### npm install
@@ -365,7 +365,7 @@ npm run build
 npm run dist
 ```
 
-`npm run dist` creates a standalone executable for the current platform in `dist-bin/`. The release workflow runs all checks first, cross-builds Windows x64/arm64, Linux x64/arm64, and macOS x64/arm64, generates attestations, and publishes GitHub Releases. Set the repository variable `PUBLISH_NPM=true` and `NPM_TOKEN` to also publish an npm package with provenance.
+`npm run dist` creates a standalone executable for the current platform in `dist-bin/`. The release workflow runs all checks first, cross-builds Windows x64/arm64, Linux x64/arm64, and macOS x64/arm64, generates attestations, and publishes GitHub Releases. Releases publish GitHub assets only; npm publishing is not enabled.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CHANGELOG.md](CHANGELOG.md).
 

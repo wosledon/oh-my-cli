@@ -37,11 +37,11 @@ Release 提供 Windows x64/arm64、Linux x64/arm64、macOS x64/arm64 独立可�
 指定版本：
 
 ```powershell
-irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.2"
+irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.3"
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.2
+curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.3
 ```
 
 ### npm 安装
@@ -368,7 +368,7 @@ npm run build
 npm run dist
 ```
 
-`npm run dist` 会为当前平台生成独立可执行文件到 `dist-bin/`。独立构建使用带完整 ICU 数据的 Node.js SEA 模式，使 Ink TUI 无需安装 Node.js 即可运行。Release 工作流会先运行完整检查，再交叉构建 Windows x64/arm64、Linux x64/arm64、macOS x64/arm64，生成 attestation 并发布到 GitHub Releases。仓库变量 `PUBLISH_NPM=true` 且配置 `NPM_TOKEN` 时，还会发布带 provenance 的 npm 包。
+`npm run dist` 会为当前平台生成独立可执行文件到 `dist-bin/`。独立构建使用带完整 ICU 数据的 Node.js SEA 模式，使 Ink TUI 无需安装 Node.js 即可运行。Release 工作流会先运行完整检查，再交叉构建 Windows x64/arm64、Linux x64/arm64、macOS x64/arm64，生成 attestation 并发布到 GitHub Releases。Release 仅发布 GitHub 资产，不自动发布 npm。
 
 贡献指南见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全问题请按 [SECURITY.md](SECURITY.md) 私下报告，版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 

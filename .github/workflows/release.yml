@@ -92,7 +92,7 @@ jobs:
           tar -czf release/omc-macos-x64.tar.gz -C bins/bin-macos-x64 omc-macos-x64
           tar -czf release/omc-macos-arm64.tar.gz -C bins/bin-macos-arm64 omc-macos-arm64
           cd release
-          sha256sum * > SHA256SUMS
+          sha256sum ./* > SHA256SUMS
       - name: Attest release artifacts
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
         with:
@@ -101,23 +101,3 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release create "$GITHUB_REF_NAME" release/* --generate-notes --verify-tag
-
-  npm:
-    needs: release
-    if: vars.PUBLISH_NPM == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 22
-          cache: npm
-          registry-url: https://registry.npmjs.org
-      - run: npm ci
-      - run: npm run build
-      - run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
