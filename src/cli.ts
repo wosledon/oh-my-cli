@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-import fs from 'node:fs';
 import { Command } from 'commander';
 import packageJson from '../package.json' with { type: 'json' };
-import { applyChangePlan } from './change.js';
+import { createBackup, listBackups, restoreBackup } from './backup.js';
+import { applyChangePlan, applyChangePlansWithRollback } from './change.js';
 import { detectTargets } from './detect.js';
+import { diagnoseModels } from './doctor.js';
 import { OhMyCliError, fail } from './errors.js';
 import { fetchModelsDev, findModel, findProvider, modelEffortLevels, modelHasVision } from './models-dev.js';
 import { inferProtocol, resolveBaseUrl, validateProtocol } from './mapping.js';
-import { qwenSettingsPath } from './paths.js';
+import { copilotSettingsPath, piSettingsPath, qwenSettingsPath, stepConfigPath } from './paths.js';
 import { TARGET_ADAPTERS, type TargetOptions } from './registry.js';
-import { targetMetadata } from './targets.js';
 import { runTui } from './tui.js';
+import { optionsForDetectedTarget } from './tui-form.js';
 import { runUpdate } from './update.js';
 import type { AddModelInput, ChangePlan, ConfiguredModel, Protocol, TargetId } from './types.js';
 import {
@@ -54,6 +55,11 @@ function withTargetOptions(command: Command): Command {
     .option('--claude-settings <path>', 'Override Claude Code settings.json path');
 }
 
+function applyPlan(plan: ChangePlan, dryRun: boolean): void {
+  if (dryRun) applyChangePlan(plan, true);
+  else applyChangePlansWithRollback([() => plan]);
+}
+
 function emitJson(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
@@ -69,6 +75,10 @@ function emitError(error: unknown, json: boolean): void {
     process.stderr.write(`Error [${error.code}]: ${error.message}\n`);
   } else {
     process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}\n`);
+  }
+  if (process.env.OH_MY_CLI_DEBUG === '1' || program.opts().debug) {
+    const details = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    process.stderr.write(`${redactText(details)}\n`);
   }
   process.exitCode = 1;
 }
@@ -111,20 +121,20 @@ function printPlanJson(plan: ChangePlan, dryRun: boolean): void {
           : change.kind === 'text'
             ? { kind: 'text', path: change.path, after: redactText(change.after) }
             : change.kind === 'jsonc-set-many'
-            ? {
-                kind: 'jsonc-set-many',
-                path: change.path,
-                sets: change.sets.map((set) => ({
-                  setPath: set.setPath,
-                  value: redactValue(set.value, String(set.setPath[set.setPath.length - 1] ?? '')),
-                })),
-              }
-            : {
-                kind: 'jsonc-set',
-                path: change.path,
-                setPath: change.setPath,
-                value: redactValue(change.value, String(change.setPath[change.setPath.length - 1] ?? '')),
-              },
+              ? {
+                  kind: 'jsonc-set-many',
+                  path: change.path,
+                  sets: change.sets.map((set) => ({
+                    setPath: set.setPath,
+                    value: redactValue(set.value, String(set.setPath[set.setPath.length - 1] ?? '')),
+                  })),
+                }
+              : {
+                  kind: 'jsonc-set',
+                  path: change.path,
+                  setPath: change.setPath,
+                  value: redactValue(change.value, String(change.setPath[change.setPath.length - 1] ?? '')),
+                },
       ),
     },
   });
@@ -155,11 +165,18 @@ function printModels(models: ConfiguredModel[], json: boolean): void {
   }
 }
 
-async function runDoctor(json: boolean): Promise<void> {
-  const targets = await detectTargets();
-  const ok = targets.every((target) => target.installed && target.configValid);
+async function runDoctor(json: boolean, options: TargetOptions = {}): Promise<void> {
+  const targets = await detectTargets(options);
+  const issues = targets.flatMap((entry) => {
+    try {
+      return diagnoseModels(entry.target, TARGET_ADAPTERS[entry.target].list(optionsForDetectedTarget(options, entry)));
+    } catch (error) {
+      return [{ target: entry.target, severity: 'error' as const, message: error instanceof Error ? error.message : String(error) }];
+    }
+  });
+  const ok = targets.every((target) => target.installed && target.configValid) && !issues.some((issue) => issue.severity === 'error');
   if (json) {
-    emitJson({ ok, data: { targets } });
+    emitJson({ ok, data: { targets, issues } });
     return;
   }
   for (const target of targets) {
@@ -168,6 +185,7 @@ async function runDoctor(json: boolean): Promise<void> {
     );
     if (target.error) process.stdout.write(`  Error: ${target.error}\n`);
   }
+  for (const issue of issues) process.stdout.write(`${issue.severity.toUpperCase()} ${issue.target}: ${issue.message}\n`);
   if (!ok) process.exitCode = 1;
 }
 
@@ -193,7 +211,8 @@ function addCommand(): void {
     .option('--output-limit <tokens>', 'Override output token limit')
     .option('--vision <true|false>', 'Override vision support')
     .option('--tools <true|false>', 'Override tool-calling support')
-    .option('--reasoning-effort <low|medium|high|xhigh|max>', 'Set default Copilot reasoning effort')
+    .option('--reasoning <true|false>', 'Override reasoning support')
+    .option('--reasoning-effort <level>', 'Set the default reasoning effort for supported targets')
     .option('--allow-unsupported-model', 'Allow models not marked as supporting tool calls')
     .option('--set-default', 'Also select the model as the target CLI default')
     .option('--dry-run', 'Show planned changes without writing files')
@@ -230,7 +249,8 @@ function addCommand(): void {
       }
     }
 
-    const protocol = (options.protocol as Protocol | undefined) ??
+    const protocol =
+      (options.protocol as Protocol | undefined) ??
       (provider ? inferProtocol(provider, target, options.wireApi as 'completions' | 'responses' | undefined) : undefined);
     if (!protocol) {
       fail('missing_protocol', 'Manual configuration requires --protocol openai, anthropic, gemini, google, or azure.');
@@ -270,9 +290,10 @@ function addCommand(): void {
       credential = { kind: 'none', explicit: true };
     } else if (provider?.env?.[0]) {
       const providerEnv = provider.env[0];
-      const envName = /^[A-Z_][A-Z0-9_]*$/.test(providerEnv) && process.env[providerEnv]
-        ? providerEnv
-        : validateEnvName(defaultApiKeyEnvName(provider.id));
+      const envName =
+        /^[A-Z_][A-Z0-9_]*$/.test(providerEnv) && process.env[providerEnv]
+          ? providerEnv
+          : validateEnvName(defaultApiKeyEnvName(provider.id));
       credential = {
         kind: 'env',
         explicit: false,
@@ -287,27 +308,29 @@ function addCommand(): void {
       const envBlock = settings.env;
       const available = Boolean(
         process.env[credential.envName] ||
-          (envBlock && typeof envBlock === 'object' && !Array.isArray(envBlock) &&
+          (envBlock &&
+            typeof envBlock === 'object' &&
+            !Array.isArray(envBlock) &&
             (envBlock as Record<string, unknown>)[credential.envName]),
       );
       if (!available) {
-        fail(
-          'missing_env',
-          `Environment variable ${credential.envName} is not set. Set it before adding this model to Qwen Code.`,
-        );
+        fail('missing_env', `Environment variable ${credential.envName} is not set. Set it before adding this model to Qwen Code.`);
       }
     }
 
     const reasoningEffort = options.reasoningEffort as string | undefined;
+    const catalogEfforts = model ? modelEffortLevels(model) : [];
     if (reasoningEffort) {
-      const allowed = model ? modelEffortLevels(model) : ['low', 'medium', 'high', 'xhigh', 'max'];
+      if (model && catalogEfforts.length === 0) {
+        fail('unsupported_reasoning_effort', `Model "${options.model}" does not declare reasoning effort levels in models.dev.`);
+      }
+      const allowed = model ? catalogEfforts : ['low', 'medium', 'high', 'xhigh', 'max'];
       if (allowed.length > 0 && !allowed.includes(reasoningEffort)) {
-        fail(
-          'invalid_reasoning_effort',
-          `Model "${options.model}" supports reasoning effort: ${allowed.join(', ')}.`,
-        );
+        fail('invalid_reasoning_effort', `Model "${options.model}" supports reasoning effort: ${allowed.join(', ')}.`);
       }
     }
+    const reasoning =
+      parseBoolean(options.reasoning, '--reasoning') ?? (model ? (model.reasoning ?? catalogEfforts.length > 0) : Boolean(reasoningEffort));
 
     const input: AddModelInput = {
       target,
@@ -324,8 +347,8 @@ function addCommand(): void {
       contextWindow: parsePositiveInt(options.contextWindow, '--context-window') ?? (model?.limit?.context || undefined),
       outputLimit: parsePositiveInt(options.outputLimit, '--output-limit') ?? (model?.limit?.output || undefined),
       vision: parseBoolean(options.vision, '--vision') ?? (model ? modelHasVision(model) : undefined),
-      tools: parseBoolean(options.tools, '--tools') ?? (model ? model.tool_call ?? true : undefined),
-      reasoning: model?.reasoning,
+      tools: parseBoolean(options.tools, '--tools') ?? (model ? (model.tool_call ?? true) : undefined),
+      reasoning,
       reasoningEffort,
       reasoningEfforts: model ? modelEffortLevels(model) : reasoningEffort ? [reasoningEffort] : undefined,
       setDefault: Boolean(options.setDefault),
@@ -334,7 +357,7 @@ function addCommand(): void {
     const plan = TARGET_ADAPTERS[target].add(input, targetOptionsFrom(options));
 
     if (!json) process.stdout.write(`Credential: ${credentialLabel(credential)}\n`);
-    applyChangePlan(plan, dryRun);
+    applyPlan(plan, dryRun);
     if (json) printPlanJson(plan, dryRun);
     else printPlan(plan, dryRun);
   });
@@ -375,10 +398,66 @@ function removeCommand(): void {
       Boolean(options.removeProvider),
       targetOptionsFrom(options),
     );
-    applyChangePlan(plan, dryRun);
+    applyPlan(plan, dryRun);
     if (json) printPlanJson(plan, dryRun);
     else printPlan(plan, dryRun);
   });
+}
+
+function targetFiles(target: TargetId, options: TargetOptions): string[] {
+  const files = [TARGET_ADAPTERS[target].configPath(options)];
+  if (target === 'copilot') files.push(copilotSettingsPath());
+  if (target === 'pi') files.push(piSettingsPath(options.piSettings));
+  if (target === 'step') files.push(stepConfigPath(options.stepConfig));
+  return [...new Set(files)];
+}
+
+function backupCommand(): void {
+  withTargetOptions(program.command('backup').description('Back up target CLI configuration files'))
+    .option('--target <target>', 'Only back up one target CLI')
+    .option('--json', 'Print machine-readable JSON')
+    .action((options) => {
+      const targets = options.target ? [options.target as TargetId] : (Object.keys(TARGET_ADAPTERS) as TargetId[]);
+      if (targets.some((target) => !(target in TARGET_ADAPTERS))) fail('invalid_target', `Unknown target: ${options.target}.`);
+      const targetOptions = targetOptionsFrom(options);
+      const manifest = createBackup(targets.flatMap((target) => targetFiles(target, targetOptions)));
+      if (options.json) emitJson({ ok: true, data: manifest });
+      else {
+        process.stdout.write(`Backup: ${manifest.id}\n`);
+        for (const file of manifest.files) process.stdout.write(`${file.existed ? 'Saved' : 'Missing'} ${file.path}\n`);
+      }
+    });
+}
+
+function backupsCommand(): void {
+  program
+    .command('backups')
+    .description('List configuration backups')
+    .option('--json', 'Print machine-readable JSON')
+    .action((options) => {
+      const backups = listBackups();
+      if (options.json) emitJson({ ok: true, data: backups });
+      else if (backups.length === 0) process.stdout.write('No backups found.\n');
+      else for (const backup of backups) process.stdout.write(`${backup.id}\t${backup.createdAt}\t${backup.files.length} files\n`);
+    });
+}
+
+function restoreCommand(): void {
+  program
+    .command('restore <id>')
+    .description('Restore a configuration backup')
+    .option('--dry-run', 'Show the backup without restoring it')
+    .option('--json', 'Print machine-readable JSON')
+    .action((id, options) => {
+      const existing = listBackups().find((backup) => backup.id === id);
+      if (!existing) fail('backup_not_found', `Backup not found: ${id}.`);
+      const manifest = options.dryRun ? existing : restoreBackup(id);
+      if (options.json) emitJson({ ok: true, data: { ...manifest, dryRun: Boolean(options.dryRun), restored: !options.dryRun } });
+      else {
+        process.stdout.write(`${options.dryRun ? 'Would restore' : 'Restored'} backup ${id}\n`);
+        for (const file of manifest.files) process.stdout.write(`${file.existed ? 'Restore' : 'Remove'} ${file.path}\n`);
+      }
+    });
 }
 
 function providersCommand(): void {
@@ -410,7 +489,9 @@ function providersCommand(): void {
       }
       process.stdout.write('ID\tNAME\tMODELS\tAPI\tENV\n');
       for (const provider of data) {
-        process.stdout.write(`${provider.id}\t${provider.name}\t${provider.modelCount}\t${provider.api ?? '-'}\t${provider.env.join(',') || '-'}\n`);
+        process.stdout.write(
+          `${provider.id}\t${provider.name}\t${provider.modelCount}\t${provider.api ?? '-'}\t${provider.env.join(',') || '-'}\n`,
+        );
       }
     });
 }
@@ -483,24 +564,30 @@ const program = new Command();
 program
   .name('omc')
   .version(packageJson.version)
+  .option('--debug', 'Print redacted diagnostic details on errors')
+  .option('--lang <en|zh>', 'Set the interactive UI language')
   .description('Interactive TUI and CLI for adding models to local coding CLIs')
-  .showHelpAfterError();
+  .showHelpAfterError()
+  .hook('preAction', (command) => {
+    const locale = command.optsWithGlobals().lang as string | undefined;
+    if (locale !== undefined && locale !== 'en' && locale !== 'zh') fail('invalid_locale', '--lang must be "en" or "zh".');
+    if (locale) process.env.OH_MY_CLI_LANG = locale;
+  });
 
-program
-  .command('doctor')
-  .description('Check target CLIs and configuration files')
-  .option('--json', 'Print machine-readable JSON')
-  .action(async (options) => { await runDoctor(Boolean(options.json)); });
 withTargetOptions(
-  program
-    .command('tui')
-    .description('Launch the interactive terminal UI (default command)'),
+  program.command('doctor').description('Check target CLIs and configuration files').option('--json', 'Print machine-readable JSON'),
 ).action(async (options) => {
+  await runDoctor(Boolean(options.json), targetOptionsFrom(options));
+});
+withTargetOptions(program.command('tui').description('Launch the interactive terminal UI (default command)')).action(async (options) => {
   await runTui(targetOptionsFrom(options));
 });
 addCommand();
 listCommand();
 removeCommand();
+backupCommand();
+backupsCommand();
+restoreCommand();
 providersCommand();
 modelsCommand();
 updateCommand();

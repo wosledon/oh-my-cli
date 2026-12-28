@@ -1,7 +1,15 @@
 import { fail } from './errors.js';
 import { codexConfigPath } from './paths.js';
 import type { AddModelInput, ChangePlan, ConfiguredModel, FileChange } from './types.js';
-import { quoteTomlKey, readTomlFile, removeTableToml, removeTableTomlKey, removeTopLevelToml, setTableToml, setTopLevelToml } from './toml.js';
+import {
+  quoteTomlKey,
+  readTomlFile,
+  removeTableToml,
+  removeTableTomlKey,
+  removeTopLevelToml,
+  setTableToml,
+  setTopLevelToml,
+} from './toml.js';
 import { isRecord, slugify, validateHttpUrl } from './util.js';
 
 function providerId(input: AddModelInput): string {
@@ -20,24 +28,28 @@ export function listCodexModels(filePath = codexConfigPath()): ConfiguredModel[]
   const providers = isRecord(data.model_providers) ? data.model_providers : {};
   const entry = isRecord(providers[provider]) ? providers[provider] : undefined;
   const baseUrl = entry && typeof entry.base_url === 'string' ? entry.base_url : '';
-  const protocol = entry && typeof entry.wire_api === 'string'
-    ? entry.wire_api === 'responses' ? 'openai-responses' : 'openai'
-    : 'openai-responses';
-  return [{
-    target: 'codex',
-    provider,
-    model,
-    selector: `${provider}/${model}`,
-    baseUrl,
-    protocol,
-    credential: entry && typeof entry.env_key === 'string' ? 'env' : 'none',
-    credentialEnv: entry && typeof entry.env_key === 'string' ? entry.env_key : undefined,
-  }];
+  const protocol =
+    entry && typeof entry.wire_api === 'string' ? (entry.wire_api === 'responses' ? 'openai-responses' : 'openai') : 'openai-responses';
+  return [
+    {
+      target: 'codex',
+      provider,
+      model,
+      selector: `${provider}/${model}`,
+      baseUrl,
+      protocol,
+      credential: entry && typeof entry.env_key === 'string' ? 'env' : 'none',
+      credentialEnv: entry && typeof entry.env_key === 'string' ? entry.env_key : undefined,
+    },
+  ];
 }
 
 export function addCodexModel(input: AddModelInput, filePath = codexConfigPath()): ChangePlan {
   if (input.protocol !== 'openai-responses') {
-    fail('unsupported_protocol', 'Current Codex versions support the Responses API only. Use --protocol openai-responses or --wire-api responses.');
+    fail(
+      'unsupported_protocol',
+      'Current Codex versions support the Responses API only. Use --protocol openai-responses or --wire-api responses.',
+    );
   }
   if (input.credential.kind === 'inline') {
     fail('unsupported_credential', 'Codex reads API keys from environment variables. Use an environment variable name.');
@@ -49,7 +61,7 @@ export function addCodexModel(input: AddModelInput, filePath = codexConfigPath()
   next = setTableToml(next, table, 'base_url', validateHttpUrl(input.baseUrl));
   next = setTableToml(next, table, 'wire_api', 'responses');
   const providers = isRecord(data.model_providers) ? data.model_providers : {};
-  const existingProvider = isRecord(providers[id]) ? providers[id] as Record<string, unknown> : {};
+  const existingProvider = isRecord(providers[id]) ? (providers[id] as Record<string, unknown>) : {};
   const hasExistingCredential = Boolean(existingProvider.env_key);
   const shouldApplyCredential = input.credential.explicit || (!hasExistingCredential && input.credential.kind !== 'none');
   if (shouldApplyCredential) {
@@ -67,12 +79,7 @@ export function addCodexModel(input: AddModelInput, filePath = codexConfigPath()
   return { target: 'codex', action: 'add', changes, selector: `${id}/${input.model}`, warnings: [] };
 }
 
-export function removeCodexModel(
-  provider: string,
-  model: string,
-  removeProvider: boolean,
-  filePath = codexConfigPath(),
-): ChangePlan {
+export function removeCodexModel(provider: string, model: string, removeProvider: boolean, filePath = codexConfigPath()): ChangePlan {
   const { raw, data } = readTomlFile(filePath);
   const id = slugify(provider);
   const currentProvider = typeof data.model_provider === 'string' ? data.model_provider : undefined;
@@ -82,7 +89,13 @@ export function removeCodexModel(
   }
   let next = removeTopLevelModel(raw);
   if (removeProvider) next = removeTableToml(next, `model_providers.${quoteTomlKey(id)}`);
-  return { target: 'codex', action: 'remove', changes: [{ kind: 'text', path: filePath, after: next }], selector: `${id}/${model}`, warnings: [] };
+  return {
+    target: 'codex',
+    action: 'remove',
+    changes: [{ kind: 'text', path: filePath, after: next }],
+    selector: `${id}/${model}`,
+    warnings: [],
+  };
 }
 
 function removeTopLevelModel(raw: string): string {

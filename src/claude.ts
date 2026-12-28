@@ -18,16 +18,18 @@ export function listClaudeModels(filePath = claudeSettingsPath()): ConfiguredMod
   if (!model) return [];
   const apiKey = typeof env.ANTHROPIC_API_KEY === 'string' ? env.ANTHROPIC_API_KEY : undefined;
   const helper = typeof raw.apiKeyHelper === 'string' ? raw.apiKeyHelper : undefined;
-  return [{
-    target: 'claude',
-    provider: 'anthropic',
-    model,
-    selector: `anthropic/${model}`,
-    baseUrl,
-    protocol: 'anthropic',
-    credential: helper ? 'command' : apiKey ? 'inline' : baseUrl ? 'none' : 'env',
-    ...(helper ? { credentialEnv: envNameFromCommand(helper) } : apiKey ? {} : baseUrl ? {} : { credentialEnv: 'ANTHROPIC_API_KEY' }),
-  }];
+  return [
+    {
+      target: 'claude',
+      provider: 'anthropic',
+      model,
+      selector: `anthropic/${model}`,
+      baseUrl,
+      protocol: 'anthropic',
+      credential: helper ? 'command' : apiKey ? 'inline' : baseUrl ? 'none' : 'env',
+      ...(helper ? { credentialEnv: envNameFromCommand(helper) } : apiKey ? {} : baseUrl ? {} : { credentialEnv: 'ANTHROPIC_API_KEY' }),
+    },
+  ];
 }
 
 export function addClaudeModel(input: AddModelInput, filePath = claudeSettingsPath()): ChangePlan {
@@ -75,12 +77,7 @@ function finish(input: AddModelInput, filePath: string, raw: Record<string, unkn
   return { target: 'claude', action: 'add', changes, selector: `anthropic/${input.model}`, warnings: [] };
 }
 
-export function removeClaudeModel(
-  provider: string,
-  model: string,
-  removeProvider: boolean,
-  filePath = claudeSettingsPath(),
-): ChangePlan {
+export function removeClaudeModel(provider: string, model: string, removeProvider: boolean, filePath = claudeSettingsPath()): ChangePlan {
   const raw = readJsonFile(filePath, { createMissing: true });
   const env = isRecord(raw.env) ? { ...raw.env } : {};
   const current = typeof raw.model === 'string' ? raw.model : typeof env.ANTHROPIC_MODEL === 'string' ? env.ANTHROPIC_MODEL : undefined;
@@ -95,5 +92,11 @@ export function removeClaudeModel(
   delete env.ANTHROPIC_API_KEY;
   delete env.ANTHROPIC_BASE_URL;
   delete raw.effortLevel;
-  return { target: 'claude', action: 'remove', changes: [{ kind: 'json', path: filePath, after: { ...raw, env } }], selector: `anthropic/${model}`, warnings: [] };
+  return {
+    target: 'claude',
+    action: 'remove',
+    changes: [{ kind: 'json', path: filePath, after: { ...raw, env } }],
+    selector: `anthropic/${model}`,
+    warnings: [],
+  };
 }

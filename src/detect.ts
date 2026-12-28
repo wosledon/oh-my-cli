@@ -64,7 +64,9 @@ function commandVersion(command: string): Promise<string | undefined> {
     });
     let stdout = '';
     child.stdout?.setEncoding('utf8');
-    child.stdout?.on('data', (chunk: string) => { stdout += chunk; });
+    child.stdout?.on('data', (chunk: string) => {
+      stdout += chunk;
+    });
     const finish = () => {
       const value = stdout.trim().split(/\r?\n/, 1)[0];
       resolve(child.exitCode === 0 && value ? value : undefined);
@@ -114,15 +116,27 @@ async function detectTarget(
 
 export async function detectTargets(options: DetectOptions = {}): Promise<TargetStatus[]> {
   const ids = Object.keys(TARGET_ADAPTERS) as TargetId[];
-  return Promise.all(ids.map((target) => {
-    const metadata = targetMetadata(target);
-    const configPath = TARGET_ADAPTERS[target].configPath(options);
-    return detectTarget(
-      target,
-      metadata.command,
-      configPath,
-      target === 'copilot' ? copilotSettingsPath() : configPath,
-      (path) => TARGET_ADAPTERS[target].list({ ...options, copilotConfig: path, qwenSettings: path, codexConfig: path, kimiConfig: path, piModels: path, stepModels: path, claudeSettings: path }).length,
-    );
-  }));
+  return Promise.all(
+    ids.map((target) => {
+      const metadata = targetMetadata(target);
+      const configPath = TARGET_ADAPTERS[target].configPath(options);
+      return detectTarget(
+        target,
+        metadata.command,
+        configPath,
+        target === 'copilot' ? copilotSettingsPath() : configPath,
+        (path) =>
+          TARGET_ADAPTERS[target].list({
+            ...options,
+            copilotConfig: path,
+            qwenSettings: path,
+            codexConfig: path,
+            kimiConfig: path,
+            piModels: path,
+            stepModels: path,
+            claudeSettings: path,
+          }).length,
+      );
+    }),
+  );
 }

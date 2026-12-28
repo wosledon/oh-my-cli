@@ -1,6 +1,6 @@
 {
   "name": "oh-my-cli",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Interactive TUI and CLI for adding models from models.dev or manual configuration to local coding CLIs",
   "type": "module",
   "bin": {
@@ -21,6 +21,10 @@
     "dist": "npm run build:bundle && node scripts/build-bin.mjs",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts tests/*.test.tsx",
+    "test:coverage": "tsx --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=70 --test-coverage-functions=80 tests/*.test.ts tests/*.test.tsx",
+    "lint": "biome lint src tests",
+    "format": "biome format --write src tests",
+    "format:check": "biome format src tests",
     "start": "tsx src/cli.ts",
     "prepublishOnly": "npm run build"
   },
@@ -50,16 +54,17 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "smol-toml": "^1.4.2",
-    "zod": "^3.25.76"
+    "zod": "4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
     "@types/node": "^22.15.30",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@yao-pkg/pkg": "^6.26.3",
+    "@yao-pkg/pkg": "^6.27.0",
     "ink-testing-library": "^4.0.0",
     "react-devtools-core": "^8.0.0",
-    "tsup": "^8.5.1",
+    "tsup": "^9.0.0",
     "tsx": "^4.20.6",
     "typescript": "^5.8.3"
   }

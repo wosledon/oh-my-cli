@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, test } from 'node:test';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { parse as parseToml } from 'smol-toml';
-import { applyChangePlan } from '../src/change.js';
+import { applyChangePlan, applyChangePlansWithRollback } from '../src/change.js';
 import { addClaudeModel } from '../src/claude.js';
 import { addCodexModel, removeCodexModel } from '../src/codex.js';
 import { addKimiModel } from '../src/kimi.js';
@@ -70,40 +70,102 @@ test('Codex TOML top-level writes do not touch profile tables', () => {
 test('Pi and Step preserve existing credentials and omit apiKey for none', () => {
   const piFile = path.join(tempDir(), 'pi-models.json');
   applyChangePlan(addPiModel(input('pi'), piFile), false);
-  applyChangePlan(addPiModel(input('pi', {
-    model: 'my-model-2',
-    credential: { kind: 'inline', explicit: false, value: '' },
-  }), piFile), false);
+  applyChangePlan(
+    addPiModel(
+      input('pi', {
+        model: 'my-model-2',
+        credential: { kind: 'inline', explicit: false, value: '' },
+      }),
+      piFile,
+    ),
+    false,
+  );
   const piProviders = readJsonFile(piFile).providers as Record<string, { apiKey?: string }>;
   assert.equal(piProviders['my-provider']?.apiKey, '$MY_API_KEY');
-  assert.deepEqual(listPiModels(piFile).map((model) => model.credential), ['env', 'env']);
-  applyChangePlan(addPiModel(input('pi', {
-    model: 'my-model-3',
-    credential: { kind: 'none', explicit: true },
-  }), piFile), false);
+  assert.deepEqual(
+    listPiModels(piFile).map((model) => model.credential),
+    ['env', 'env'],
+  );
+  applyChangePlan(
+    addPiModel(
+      input('pi', {
+        model: 'my-model-3',
+        credential: { kind: 'none', explicit: true },
+      }),
+      piFile,
+    ),
+    false,
+  );
   const cleared = readJsonFile(piFile).providers as Record<string, { apiKey?: string }>;
   assert.equal(cleared['my-provider']?.apiKey, undefined);
   assert.equal(listPiModels(piFile).find((model) => model.model === 'my-model-3')?.credential, 'none');
 
   const stepFile = path.join(tempDir(), 'step-models.json');
   applyChangePlan(addStepModel(input('step'), stepFile), false);
-  applyChangePlan(addStepModel(input('step', {
-    model: 'my-model-2',
-    credential: { kind: 'none', explicit: false },
-  }), stepFile), false);
+  applyChangePlan(
+    addStepModel(
+      input('step', {
+        model: 'my-model-2',
+        credential: { kind: 'none', explicit: false },
+      }),
+      stepFile,
+    ),
+    false,
+  );
   const stepProviders = readJsonFile(stepFile).providers as Record<string, { apiKey?: string }>;
   assert.equal(stepProviders['my-provider']?.apiKey, '$MY_API_KEY');
   assert.equal(listStepModels(stepFile).length, 2);
 });
 
+test('Pi and Step preserve unspecified model capabilities during updates', () => {
+  for (const target of ['pi', 'step'] as const) {
+    const file = path.join(tempDir(), `${target}.json`);
+    const add = target === 'pi' ? addPiModel : addStepModel;
+    applyChangePlan(add(input(target), file), false);
+    applyChangePlan(
+      add(
+        input(target, {
+          reasoning: undefined,
+          reasoningEffort: undefined,
+          reasoningEfforts: undefined,
+          vision: undefined,
+          contextWindow: undefined,
+          outputLimit: undefined,
+        }),
+        file,
+      ),
+      false,
+    );
+    const providers = readJsonFile(file).providers as Record<string, { models: Array<Record<string, unknown>> }>;
+    const model = providers['my-provider']?.models[0];
+    assert.equal(model?.reasoning, true);
+    assert.deepEqual(model?.input, ['text', 'image']);
+    assert.equal(model?.contextWindow, 128000);
+    assert.equal(model?.maxTokens, 8192);
+    assert.deepEqual(model?.thinkingLevelMap, { low: 'low', high: 'high' });
+  }
+});
+
 test('Claude preserves an existing credential when the credential is not explicit', () => {
   const file = path.join(tempDir(), 'settings.json');
-  applyChangePlan(addClaudeModel(input('claude', {
-    credential: { kind: 'inline', explicit: true, value: 'secret-key' },
-  }), file), false);
-  applyChangePlan(addClaudeModel(input('claude', {
-    credential: { kind: 'none', explicit: false },
-  }), file), false);
+  applyChangePlan(
+    addClaudeModel(
+      input('claude', {
+        credential: { kind: 'inline', explicit: true, value: 'secret-key' },
+      }),
+      file,
+    ),
+    false,
+  );
+  applyChangePlan(
+    addClaudeModel(
+      input('claude', {
+        credential: { kind: 'none', explicit: false },
+      }),
+      file,
+    ),
+    false,
+  );
   const settings = readJsonFile(file);
   assert.equal((settings.env as Record<string, unknown>).ANTHROPIC_API_KEY, 'secret-key');
 });
@@ -111,10 +173,16 @@ test('Claude preserves an existing credential when the credential is not explici
 test('Kimi and Codex preserve existing environment credentials when not explicit', () => {
   const kimiFile = path.join(tempDir(), 'kimi.toml');
   applyChangePlan(addKimiModel(input('kimi'), kimiFile), false);
-  applyChangePlan(addKimiModel(input('kimi', {
-    model: 'my-model-2',
-    credential: { kind: 'none', explicit: false },
-  }), kimiFile), false);
+  applyChangePlan(
+    addKimiModel(
+      input('kimi', {
+        model: 'my-model-2',
+        credential: { kind: 'none', explicit: false },
+      }),
+      kimiFile,
+    ),
+    false,
+  );
   const kimi = parseToml(fs.readFileSync(kimiFile, 'utf8')) as {
     providers: Record<string, { api_key_env?: string }>;
   };
@@ -122,9 +190,15 @@ test('Kimi and Codex preserve existing environment credentials when not explicit
 
   const codexFile = path.join(tempDir(), 'codex.toml');
   applyChangePlan(addCodexModel(input('codex'), codexFile), false);
-  applyChangePlan(addCodexModel(input('codex', {
-    credential: { kind: 'none', explicit: false },
-  }), codexFile), false);
+  applyChangePlan(
+    addCodexModel(
+      input('codex', {
+        credential: { kind: 'none', explicit: false },
+      }),
+      codexFile,
+    ),
+    false,
+  );
   const codex = parseToml(fs.readFileSync(codexFile, 'utf8')) as {
     model_providers: Record<string, { env_key?: string }>;
   };
@@ -176,22 +250,57 @@ test('change plans reject duplicate writes to the same path across kinds', () =>
   assert.throws(() => applyChangePlan(plan, false), /duplicate writes/);
 });
 
-test('jsonc-set-many preserves comments in a single pass', () => {
-  const file = path.join(tempDir(), 'settings.json');
-  fs.writeFileSync(file, '{\n  // keep me\n  "model": "old"\n}\n', 'utf8');
-  applyChangePlan({
+test('batch apply restores existing files and removes new files after failure', () => {
+  const directory = tempDir();
+  const existing = path.join(directory, 'existing.json');
+  const created = path.join(directory, 'created.json');
+  const original = '{"keep":true}\n';
+  fs.writeFileSync(existing, original, 'utf8');
+  const first: ChangePlan = {
     target: 'copilot',
     action: 'add',
     warnings: [],
-    changes: [{
-      kind: 'jsonc-set-many',
-      path: file,
-      sets: [
-        { setPath: ['model'], value: 'local/new' },
-        { setPath: ['effortLevel'], value: 'high' },
+    changes: [
+      { kind: 'json', path: existing, after: { keep: false } },
+      { kind: 'json', path: created, after: { created: true } },
+    ],
+  };
+
+  assert.throws(
+    () =>
+      applyChangePlansWithRollback([
+        () => first,
+        () => {
+          throw new Error('injected failure');
+        },
+      ]),
+    /injected failure.*rolled back/,
+  );
+  assert.equal(fs.readFileSync(existing, 'utf8'), original);
+  assert.equal(fs.existsSync(created), false);
+});
+
+test('jsonc-set-many preserves comments in a single pass', () => {
+  const file = path.join(tempDir(), 'settings.json');
+  fs.writeFileSync(file, '{\n  // keep me\n  "model": "old"\n}\n', 'utf8');
+  applyChangePlan(
+    {
+      target: 'copilot',
+      action: 'add',
+      warnings: [],
+      changes: [
+        {
+          kind: 'jsonc-set-many',
+          path: file,
+          sets: [
+            { setPath: ['model'], value: 'local/new' },
+            { setPath: ['effortLevel'], value: 'high' },
+          ],
+        },
       ],
-    }],
-  }, false);
+    },
+    false,
+  );
   const text = fs.readFileSync(file, 'utf8');
   assert.equal(text.includes('// keep me'), true);
   const parsed = parseJsonc(text) as { model?: string; effortLevel?: string };

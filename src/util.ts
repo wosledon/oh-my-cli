@@ -16,10 +16,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-export function readJsonFile(
-  filePath: string,
-  options: { createMissing?: boolean; jsonc?: boolean } = {},
-): Record<string, unknown> {
+export function readJsonFile(filePath: string, options: { createMissing?: boolean; jsonc?: boolean } = {}): Record<string, unknown> {
   const absolutePath = expandHome(filePath);
   let text: string;
   try {
@@ -58,14 +55,14 @@ export function readJsonFile(
   }
 }
 
-export function atomicWriteText(filePath: string, text: string): void {
+export function atomicWriteBuffer(filePath: string, content: Buffer): void {
   const absolutePath = expandHome(filePath);
   const directory = path.dirname(absolutePath);
   fs.mkdirSync(directory, { recursive: true });
   const tempPath = path.join(directory, `.${path.basename(absolutePath)}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`);
   const mode = fs.existsSync(absolutePath) ? fs.statSync(absolutePath).mode & 0o777 : 0o600;
   try {
-    fs.writeFileSync(tempPath, text, { encoding: 'utf8', mode });
+    fs.writeFileSync(tempPath, content, { mode });
     fs.renameSync(tempPath, absolutePath);
   } catch (error) {
     try {
@@ -77,6 +74,10 @@ export function atomicWriteText(filePath: string, text: string): void {
   }
 }
 
+export function atomicWriteText(filePath: string, text: string): void {
+  atomicWriteBuffer(filePath, Buffer.from(text, 'utf8'));
+}
+
 export function writeJsonFile(filePath: string, value: Record<string, unknown>): void {
   atomicWriteText(filePath, `${JSON.stringify(value, null, 2)}\n`);
 }
@@ -85,10 +86,7 @@ export function writeJsoncPath(filePath: string, setPath: Array<string | number>
   writeJsoncPaths(filePath, [{ setPath, value }]);
 }
 
-export function writeJsoncPaths(
-  filePath: string,
-  sets: Array<{ setPath: Array<string | number>; value: unknown }>,
-): void {
+export function writeJsoncPaths(filePath: string, sets: Array<{ setPath: Array<string | number>; value: unknown }>): void {
   const absolutePath = expandHome(filePath);
   let text = '{}';
   try {
@@ -161,10 +159,7 @@ export function envNameFromCommand(command: string): string | undefined {
   return match?.[1];
 }
 
-export function credentialLabel(credential: {
-  kind: 'inline' | 'env' | 'none';
-  envName?: string;
-}): string {
+export function credentialLabel(credential: { kind: 'inline' | 'env' | 'none'; envName?: string }): string {
   if (credential.kind === 'inline') return 'inline secret (stored in config)';
   if (credential.kind === 'env' && credential.envName) return `environment variable ${credential.envName}`;
   return 'none';
@@ -177,9 +172,7 @@ export function redactValue(value: unknown, key = ''): unknown {
   }
   if (Array.isArray(value)) return value.map((entry) => redactValue(entry));
   if (isRecord(value)) {
-    return Object.fromEntries(
-      Object.entries(value).map(([entryKey, entryValue]) => [entryKey, redactValue(entryValue, entryKey)]),
-    );
+    return Object.fromEntries(Object.entries(value).map(([entryKey, entryValue]) => [entryKey, redactValue(entryValue, entryKey)]));
   }
   return value;
 }

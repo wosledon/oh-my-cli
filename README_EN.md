@@ -79,12 +79,13 @@ The TUI fills the terminal and uses a two-column layout:
 ### Workflow
 
 1. Choose a source: models.dev or manual configuration.
-2. For models.dev, search for a provider and select one or more models.
+2. For models.dev, search for a provider and select one or more models. Codex and Claude use single selection to avoid replacing the active model.
 3. Press `space` to toggle model selection and `enter` to confirm.
 4. Configure credentials. Existing credentials are reused automatically; change the credential source or type a new value to replace them. New providers can use an environment variable, a pasted API key, or no authentication.
 5. Review the changes and press `enter` or click Apply.
 6. After a successful write, the TUI stays open: press `enter` to move to the next installed CLI, `a` / `esc` to return to the current CLI and keep adding models, or `q` to quit.
 7. For manual configuration, edit the compact form. Advanced options are collapsed by default.
+8. Manual reasoning is disabled by default; enable it under advanced options. Use `--lang zh` or `OH_MY_CLI_LANG=zh` for the Chinese TUI.
 
 ### Keyboard
 
@@ -101,7 +102,7 @@ The TUI fills the terminal and uses a two-column layout:
 | `esc` | Return to the current CLI from the success page; otherwise go back |
 | `q` | Quit from the source, success, or error page |
 | `ctrl+s` | Validate the form and open review |
-| `e` | Edit settings from the review page |
+| `e` | Edit settings from review, or edit the selected registered model |
 | `PageUp` / `PageDown` | Scroll the workspace |
 | `ctrl+c` | Exit |
 
@@ -119,6 +120,9 @@ omc models <provider> [--search <text>] [--tool-call-only] [--limit <count>] [--
 omc add --target <copilot|qwen|codex|kimi|pi|step|claude> --source <models.dev|manual> ... [--reasoning-effort <low|medium|high|xhigh|max>] [--refresh]
 omc list --target <copilot|qwen|codex|kimi|pi|step|claude> [--json]
 omc remove --target <copilot|qwen|codex|kimi|pi|step|claude> --provider <name> --model <id> [--remove-provider] [--dry-run] [--json]
+omc backup [--target <target>] [--json]
+omc backups [--json]
+omc restore <backup-id> [--dry-run] [--json]
 ```
 
 Both `add` and `remove` support `--dry-run`.
@@ -134,7 +138,20 @@ omc update
 
 Standalone binary installations download the matching platform and architecture release, verify its SHA256 checksum, and replace the current executable. npm installations update the global `oh-my-cli` package to the release version. If the latest version is already installed, nothing is changed. Use `omc update --json` for machine-readable `currentVersion`, `targetVersion`, `updateAvailable`, and `updated` fields.
 
-If `GH_TOKEN` or `GITHUB_TOKEN` is set, release checks send it to avoid GitHub API rate limits.
+If `GH_TOKEN` or `GITHUB_TOKEN` is set, it is sent only to `https://api.github.com`. Custom release API endpoints never receive the token.
+
+Release artifacts include GitHub Artifact Attestations. With GitHub CLI installed, set `OMC_VERIFY_ATTESTATION=1` to verify provenance after SHA256 validation in the installer or self-updater.
+
+## Backup and restore
+
+```powershell
+omc backup --target copilot
+omc backups
+omc restore <backup-id> --dry-run
+omc restore <backup-id>
+```
+
+Backups are stored in `~/.oh-my-cli/backups` by default; override this with `OH_MY_CLI_BACKUP_DIR`. Set `OH_MY_CLI_BACKUP=1` to create a snapshot before every real write. Rollback does not remove these backups.
 
 ## Add from models.dev
 
@@ -235,7 +252,7 @@ omc add `
 
 OpenAI-compatible providers can use `--wire-api responses` for the Responses API. Current Codex versions support only the Responses API; gateways that expose only Chat Completions require a protocol converter.
 
-Copilot models receive `capabilities.supports.reasoning_effort`, which enables effort switching in Copilot's model picker. `--reasoning-effort high` also writes `"effortLevel": "high"` to `~/.copilot/settings.json`. The TUI exposes the same setting under advanced options.
+Copilot models receive `capabilities.supports.reasoning_effort`, which enables effort switching in Copilot's model picker. `--reasoning-effort high` also writes `"effortLevel": "high"` to `~/.copilot/settings.json`. The TUI exposes the same setting under advanced options; other supported CLIs write the corresponding reasoning or thinking fields through their adapters.
 
 ## Manage models
 
@@ -275,6 +292,9 @@ omc remove --target copilot --provider local --model qwen3-coder --remove-provid
 - `CLAUDE_CONFIG_DIR`, `OH_MY_CLI_CLAUDE_SETTINGS`
 - `OH_MY_CLI_MODELS_DEV_URL`
 - `OH_MY_CLI_CACHE_DIR`, `OH_MY_CLI_CACHE_TTL_MS`, `OH_MY_CLI_NO_CACHE`
+- `OH_MY_CLI_MODELS_DEV_MAX_BYTES`, `OH_MY_CLI_UPDATE_MAX_BYTES`
+- `OH_MY_CLI_BACKUP`, `OH_MY_CLI_BACKUP_DIR`
+- `OH_MY_CLI_LANG`, `OMC_VERIFY_ATTESTATION`, `OH_MY_CLI_DEBUG`
 - `GH_TOKEN` or `GITHUB_TOKEN` (for `omc update` checks)
 
 Per-target path overrides such as `--copilot-config <path>`, `--pi-settings <path>`, and `--step-config <path>` are available for every command.
@@ -327,12 +347,15 @@ Errors:
 
 ```powershell
 npm run typecheck
+npm run lint
+npm run format:check
 npm test
+npm run test:coverage
 npm run build
 npm run dist
 ```
 
-`npm run dist` creates a standalone executable for the current platform in `dist-bin/`. Standalone builds use Node.js SEA mode with full ICU data so the Ink TUI works without an external Node.js installation. The release workflow cross-builds Windows x64, Linux x64/arm64, and macOS x64/arm64, then publishes archives to GitHub Releases.
+`npm run dist` creates a standalone executable for the current platform in `dist-bin/`. The release workflow runs all checks first, cross-builds Windows x64/arm64, Linux x64/arm64, and macOS x64/arm64, generates attestations, and publishes GitHub Releases. Set the repository variable `PUBLISH_NPM=true` and `NPM_TOKEN` to also publish an npm package with provenance.
 
 The Qwen adapter supports the current `modelProviders` schema and the legacy `providers` schema. When `modelProviders` or `$version: 4` is present, additions and removals use the current schema while preserving existing legacy providers.
 

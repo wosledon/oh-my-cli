@@ -74,19 +74,20 @@ TUI 会占满整个终端，并进入 alternate screen，采用左右分栏：
 - 左侧自动检测本地已支持的 CLI，并显示安装状态、配置路径和已配置模型数量。
 - 来源页可用 `←/→` 切换左侧 CLI；进入供应商、模型或配置页后，侧栏只读，需先 `esc` 返回来源页才能切换。
 - 右侧是当前 CLI 的配置工作区。默认自动选中第一个已安装的 CLI。
-- 来源页顶部会列出当前 CLI 已注册的供应商和模型；按 `tab` 聚焦后可用 `↑/↓` 选择、`enter` 删除，也可按 `m` 或点击管理按钮搜索并删除模型或整个供应商。删除确认页默认聚焦 `Cancel`，需按 `y` 或选中 `Delete permanently` 后按 `enter` 才会删除。
+- 来源页顶部会列出当前 CLI 已注册的供应商和模型；按 `tab` 聚焦后可用 `↑/↓` 选择、`enter` 删除，也可按 `m` 或点击管理按钮搜索、编辑和删除模型或整个供应商。删除确认页默认聚焦 `Cancel`，需按 `y` 或选中 `Delete permanently` 后按 `enter` 才会删除。
 - 支持鼠标：每一步都有明确的继续/返回按钮；可点击 CLI、来源、已注册模型、搜索结果和表单字段。模型勾选后可点击 Continue，枚举值点击可循环切换，高级选项可直接展开或收起；滚轮滚动右侧内容。
 - 右侧工作区锁定为终端高度，内容超出时可用滚轮或 `PageUp` / `PageDown` 滚动，不会把底部状态栏挤出终端。
 
 常用流程：
 
 1. 在右侧选择配置来源：models.dev 或手动填写
-2. models.dev：搜索并选择提供商，再选择一个或多个模型
+2. models.dev：搜索并选择提供商，再选择一个或多个模型；Codex 和 Claude 使用单选，避免覆盖当前模型
 3. 多选：在模型列表中按 `space` 勾选/取消，按 `enter` 确认；也可以直接点击模型
 4. 凭据设置：环境变量已设置时自动使用；未设置时默认进入 `paste key`，可直接粘贴 API Key。也可切换为 `env var` 或 `no auth`。已有供应商的凭据默认保留，修改凭据来源或输入新值即可替换
 5. 进入 review，按 `enter` 或点击 Apply 批量写入
 6. 写入成功后不会退出：按 `enter` 自动切换到下一个已安装 CLI，按 `a` / `esc` 返回当前 CLI 继续添加模型，按 `q` 退出
-7. 手动填写：在一屏紧凑表单中修改常用字段，高级选项默认折叠
+7. 手动填写：在一屏紧凑表单中修改常用字段，高级选项默认折叠；推理支持默认关闭，可在高级选项中开启并设置强度
+8. 使用 `--lang zh` 或 `OH_MY_CLI_LANG=zh` 切换中文 TUI
 
 操作键：
 
@@ -101,7 +102,7 @@ TUI 会占满整个终端，并进入 alternate screen，采用左右分栏：
 - `esc`：在成功页返回当前 CLI 继续操作；其他页面返回上一步
 - `q`：在来源页、成功页或错误页退出
 - `ctrl+s`：表单校验后直接进入 review
-- `e`：在 review 页面编辑配置
+- `e`：在 review 页面编辑配置；在已注册模型管理页编辑所选模型
 - `PageUp` / `PageDown`：滚动右侧内容
 - `ctrl+c`：退出
 
@@ -119,6 +120,9 @@ omc models <provider> [--search <text>] [--tool-call-only] [--limit <count>] [--
 omc add --target <copilot|qwen|codex|kimi|pi|step|claude> --source <models.dev|manual> ... [--reasoning-effort <low|medium|high|xhigh|max>] [--refresh]
 omc list --target <copilot|qwen|codex|kimi|pi|step|claude> [--json]
 omc remove --target <copilot|qwen|codex|kimi|pi|step|claude> --provider <name> --model <id> [--remove-provider] [--dry-run] [--json]
+omc backup [--target <target>] [--json]
+omc backups [--json]
+omc restore <backup-id> [--dry-run] [--json]
 ```
 
 `add` 和 `remove` 都支持 `--dry-run`。建议首次使用时先预览，再正式写入。
@@ -134,7 +138,20 @@ omc update
 
 独立二进制安装会下载对应平台和架构的 Release，校验 SHA256 后替换当前可执行文件；npm 安装会执行 `npm install --global oh-my-cli@latest` 对应的指定版本更新。已经是最新版本时不会重复安装。脚本方式运行 `omc update --json` 可获取 `currentVersion`、`targetVersion`、`updateAvailable` 和 `updated` 等机器可读结果。
 
-如果设置了 `GH_TOKEN` 或 `GITHUB_TOKEN`，检查更新时会携带它以避免 GitHub API 限流。
+如果设置了 `GH_TOKEN` 或 `GITHUB_TOKEN`，检查更新时只会向 `https://api.github.com` 携带它，以避免 GitHub API 限流；自定义 Release API 地址不会收到 Token。
+
+Release 工作流会生成 GitHub Artifact Attestation。安装 GitHub CLI 后，可设置 `OMC_VERIFY_ATTESTATION=1`，让安装脚本或 `omc update` 在 SHA256 校验后继续验证发布来源。
+
+## 备份与恢复
+
+```powershell
+omc backup --target copilot
+omc backups
+omc restore <backup-id> --dry-run
+omc restore <backup-id>
+```
+
+备份默认保存在 `~/.oh-my-cli/backups`，可通过 `OH_MY_CLI_BACKUP_DIR` 修改。设置 `OH_MY_CLI_BACKUP=1` 后，所有实际写入前都会自动创建快照；失败回滚不会删除这些备份。
 
 ## 从 models.dev 添加
 
@@ -232,7 +249,7 @@ omc add `
 
 OpenAI-compatible 提供商还可以用 `--wire-api responses` 指定 Responses API。当前 Codex 只支持 Responses API；仅支持 Chat Completions 的网关需要先做协议转换。
 
-Copilot 模型会写入 `capabilities.supports.reasoning_effort`，这样 Copilot CLI 的模型选择器可以切换该模型支持的思考强度。传入 `--reasoning-effort high` 时，还会在 `~/.copilot/settings.json` 写入 `"effortLevel": "high"` 作为默认值。TUI 的“高级选项”里同样可以设置。
+Copilot 模型会写入 `capabilities.supports.reasoning_effort`，这样 Copilot CLI 的模型选择器可以切换该模型支持的思考强度。传入 `--reasoning-effort high` 时，还会在 `~/.copilot/settings.json` 写入 `"effortLevel": "high"` 作为默认值。TUI 的“高级选项”里同样可以设置；其他支持的 CLI 也会按各自适配器写入对应的推理强度或 thinking 配置。
 
 ## 管理已配置模型
 
@@ -276,6 +293,9 @@ omc remove --target copilot --provider local --model qwen3-coder --remove-provid
 - `CLAUDE_CONFIG_DIR` / `OH_MY_CLI_CLAUDE_SETTINGS`
 - `OH_MY_CLI_MODELS_DEV_URL`
 - `OH_MY_CLI_CACHE_DIR` / `OH_MY_CLI_CACHE_TTL_MS` / `OH_MY_CLI_NO_CACHE`
+- `OH_MY_CLI_MODELS_DEV_MAX_BYTES` / `OH_MY_CLI_UPDATE_MAX_BYTES`
+- `OH_MY_CLI_BACKUP` / `OH_MY_CLI_BACKUP_DIR`
+- `OH_MY_CLI_LANG` / `OMC_VERIFY_ATTESTATION` / `OH_MY_CLI_DEBUG`
 - `GH_TOKEN` 或 `GITHUB_TOKEN`（用于 `omc update` 检查）
 
 各目标均支持对应的路径覆盖参数，例如 `--copilot-config <path>`、`--pi-settings <path>` 和 `--step-config <path>`。
@@ -328,12 +348,15 @@ Copilot CLI 会在下一次启动时读取 `providers.json`。Qwen Code 当前 p
 
 ```powershell
 npm run typecheck
+npm run lint
+npm run format:check
 npm test
+npm run test:coverage
 npm run build
 npm run dist
 ```
 
-`npm run dist` 会为当前平台生成独立可执行文件到 `dist-bin/`。独立构建使用带完整 ICU 数据的 Node.js SEA 模式，使 Ink TUI 无需安装 Node.js 即可运行。Release 工作流会交叉构建 Windows x64、Linux x64/arm64、macOS x64/arm64，打包并发布到 GitHub Releases。
+`npm run dist` 会为当前平台生成独立可执行文件到 `dist-bin/`。独立构建使用带完整 ICU 数据的 Node.js SEA 模式，使 Ink TUI 无需安装 Node.js 即可运行。Release 工作流会先运行完整检查，再交叉构建 Windows x64/arm64、Linux x64/arm64、macOS x64/arm64，生成 attestation 并发布到 GitHub Releases。仓库变量 `PUBLISH_NPM=true` 且配置 `NPM_TOKEN` 时，还会发布带 provenance 的 npm 包。
 
 Qwen Code adapter 支持新版 `modelProviders` 配置以及旧版 `providers` 配置。检测到 `modelProviders` 或 `$version: 4` 时，新增和删除操作使用新版 schema，同时保留已有的旧版 provider。
 

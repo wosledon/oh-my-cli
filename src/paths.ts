@@ -12,25 +12,16 @@ export function qwenHome(): string {
 
 export function copilotProvidersPath(override?: string): string {
   return expandHome(
-    override ??
-      process.env.OH_MY_CLI_COPILOT_CONFIG ??
-      process.env.COPILOT_PROVIDERS_CONFIG ??
-      path.join(copilotHome(), 'providers.json'),
+    override ?? process.env.OH_MY_CLI_COPILOT_CONFIG ?? process.env.COPILOT_PROVIDERS_CONFIG ?? path.join(copilotHome(), 'providers.json'),
   );
 }
 
 export function copilotSettingsPath(): string {
-  return expandHome(
-    process.env.OH_MY_CLI_COPILOT_SETTINGS ?? path.join(copilotHome(), 'settings.json'),
-  );
+  return expandHome(process.env.OH_MY_CLI_COPILOT_SETTINGS ?? path.join(copilotHome(), 'settings.json'));
 }
 
 export function qwenSettingsPath(override?: string): string {
-  return expandHome(
-    override ??
-      process.env.OH_MY_CLI_QWEN_SETTINGS ??
-      path.join(qwenHome(), 'settings.json'),
-  );
+  return expandHome(override ?? process.env.OH_MY_CLI_QWEN_SETTINGS ?? path.join(qwenHome(), 'settings.json'));
 }
 
 export function codexHome(): string {

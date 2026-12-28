@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { fail, OhMyCliError } from './errors.js';
+import { readResponseText } from './http.js';
 import { validateHttpUrl } from './util.js';
 
 const REPOSITORY = 'wosledon/oh-my-cli';
@@ -72,12 +73,14 @@ export async function fetchLatestRelease(fetchImpl: Fetch = fetch): Promise<Rele
     Accept: 'application/vnd.github+json',
     'User-Agent': 'oh-my-cli-updater',
   };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  const trustedTokenEndpoint = new URL(apiUrl).origin === 'https://api.github.com';
+  if (token && trustedTokenEndpoint) headers.Authorization = `Bearer ${token}`;
   let response: Response;
   try {
     response = await fetchImpl(apiUrl, {
       headers,
       signal: AbortSignal.timeout(30_000),
+      redirect: token && trustedTokenEndpoint ? 'error' : 'follow',
     });
   } catch (error) {
     fail('update_check_failed', `Could not check for updates: ${error instanceof Error ? error.message : String(error)}`);
@@ -85,7 +88,7 @@ export async function fetchLatestRelease(fetchImpl: Fetch = fetch): Promise<Rele
   if (!response.ok) fail('update_check_failed', `Could not check for updates: GitHub returned HTTP ${response.status}.`);
   let payload: unknown;
   try {
-    payload = await response.json();
+    payload = JSON.parse(await readResponseText(response, 1024 * 1024));
   } catch (error) {
     fail('update_check_failed', `GitHub returned an invalid release response: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -114,6 +117,8 @@ function releaseAssetName(): string {
 }
 
 async function download(url: string, destination: string, fetchImpl: Fetch): Promise<void> {
+  const maxBytes = Number(process.env.OH_MY_CLI_UPDATE_MAX_BYTES ?? 200 * 1024 * 1024);
+  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) fail('update_failed', 'OH_MY_CLI_UPDATE_MAX_BYTES must be a positive integer.');
   let response: Response;
   try {
     response = await fetchImpl(url, {
@@ -124,9 +129,20 @@ async function download(url: string, destination: string, fetchImpl: Fetch): Pro
     fail('update_failed', `Download failed: ${error instanceof Error ? error.message : String(error)}`);
   }
   if (!response.ok || !response.body) fail('update_failed', `Download failed: HTTP ${response.status}.`);
+  const contentLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) fail('update_failed', `Download exceeds the ${maxBytes}-byte limit.`);
   try {
-    await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), fs.createWriteStream(destination));
+    let downloaded = 0;
+    const limiter = new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
+        downloaded += chunk.length;
+        if (downloaded > maxBytes) callback(new Error(`Download exceeds the ${maxBytes}-byte limit.`));
+        else callback(null, chunk);
+      },
+    });
+    await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), limiter, fs.createWriteStream(destination));
   } catch (error) {
+    fs.rmSync(destination, { force: true });
     fail('update_failed', `Download failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
@@ -150,7 +166,12 @@ function extractArchive(archive: string, destination: string): void {
   if (process.platform === 'win32') {
     result = spawnSync(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', "$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath $env:OMC_UPDATE_ARCHIVE -DestinationPath $env:OMC_UPDATE_EXTRACT"],
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath $env:OMC_UPDATE_ARCHIVE -DestinationPath $env:OMC_UPDATE_EXTRACT",
+      ],
       { stdio: 'pipe', env: { ...process.env, OMC_UPDATE_ARCHIVE: archive, OMC_UPDATE_EXTRACT: destination } },
     );
   } else {
@@ -204,7 +225,18 @@ export function replaceExecutable(source: string, executablePath: string): void 
   }
 }
 
-async function updateBinary(release: Release, fetchImpl: Fetch): Promise<void> {
+function verifyAttestation(archive: string): void {
+  if (process.env.OH_MY_CLI_VERIFY_ATTESTATION !== '1') return;
+  const result = spawnSync(process.platform === 'win32' ? 'gh.exe' : 'gh', ['attestation', 'verify', archive, '--repo', REPOSITORY], {
+    stdio: 'pipe',
+  });
+  if (result.error || result.status !== 0) {
+    const detail = result.error?.message ?? result.stderr?.toString().trim() ?? `exit code ${result.status}`;
+    fail('update_failed', `GitHub attestation verification failed: ${detail}`);
+  }
+}
+
+export async function updateBinary(release: Release, fetchImpl: Fetch, executablePath = process.execPath): Promise<void> {
   const assetName = releaseAssetName();
   const checksumName = 'SHA256SUMS';
   const archiveUrl = release.assets.get(assetName);
@@ -218,13 +250,14 @@ async function updateBinary(release: Release, fetchImpl: Fetch): Promise<void> {
     await download(checksumUrl, checksums, fetchImpl);
     const expected = expectedChecksum(fs.readFileSync(checksums, 'utf8'), assetName);
     if ((await sha256(archive)) !== expected) fail('update_failed', `Checksum verification failed for ${assetName}.`);
+    verifyAttestation(archive);
     const extracted = path.join(directory, 'extracted');
     fs.mkdirSync(extracted);
     extractArchive(archive, extracted);
     const executableName = assetName.replace(/\.(tar\.gz|zip)$/, process.platform === 'win32' ? '.exe' : '');
     const executable = findExecutable(extracted, executableName);
     if (!executable) fail('update_failed', `An executable was not found in ${assetName}.`);
-    replaceExecutable(executable, process.execPath);
+    replaceExecutable(executable, executablePath);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
@@ -238,12 +271,17 @@ function updateNpm(version: string): Promise<void> {
       shell: process.platform === 'win32',
     });
     let output = '';
-    child.stdout.on('data', (chunk: Buffer) => { output = `${output}${chunk.toString()}`.slice(-4000); });
-    child.stderr.on('data', (chunk: Buffer) => { output = `${output}${chunk.toString()}`.slice(-4000); });
+    child.stdout.on('data', (chunk: Buffer) => {
+      output = `${output}${chunk.toString()}`.slice(-4000);
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      output = `${output}${chunk.toString()}`.slice(-4000);
+    });
     child.on('error', (error) => reject(new OhMyCliError('update_failed', `Could not run npm: ${error.message}`)));
     child.on('close', (code) => {
       if (code === 0) resolve();
-      else reject(new OhMyCliError('update_failed', `npm update failed${output.trim() ? `: ${output.trim()}` : ` with exit code ${code}.`}`));
+      else
+        reject(new OhMyCliError('update_failed', `npm update failed${output.trim() ? `: ${output.trim()}` : ` with exit code ${code}.`}`));
     });
   });
 }

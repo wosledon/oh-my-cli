@@ -90,10 +90,7 @@ test('Copilot alias keeps the provider wire model separate', () => {
 test('Copilot refuses to remove a provider that still has models', () => {
   const file = path.join(tempDir(), 'providers.json');
   applyChangePlan(addCopilotModel(baseInput('copilot'), file), false);
-  applyChangePlan(
-    addCopilotModel(baseInput('copilot', { model: 'openai/gpt-4.1' }), file),
-    false,
-  );
+  applyChangePlan(addCopilotModel(baseInput('copilot', { model: 'openai/gpt-4.1' }), file), false);
   assert.throws(
     () => removeCopilotModel('openrouter', 'anthropic/claude-sonnet-4', true, file),
     (error) => error instanceof OhMyCliError && error.code === 'provider_in_use',
@@ -103,15 +100,24 @@ test('Copilot refuses to remove a provider that still has models', () => {
 test('Copilot removing one model preserves models from other providers', () => {
   const file = path.join(tempDir(), 'providers.json');
   applyChangePlan(addCopilotModel(baseInput('copilot'), file), false);
-  applyChangePlan(addCopilotModel(baseInput('copilot', {
-    provider: 'openai',
-    model: 'gpt-4.1',
-    baseUrl: 'https://api.openai.com/v1',
-  }), file), false);
+  applyChangePlan(
+    addCopilotModel(
+      baseInput('copilot', {
+        provider: 'openai',
+        model: 'gpt-4.1',
+        baseUrl: 'https://api.openai.com/v1',
+      }),
+      file,
+    ),
+    false,
+  );
   applyChangePlan(removeCopilotModel('openrouter', 'anthropic/claude-sonnet-4', false, file), false);
 
   const models = listCopilotModels(file);
-  assert.deepEqual(models.map((model) => model.selector), ['openai/gpt-4.1']);
+  assert.deepEqual(
+    models.map((model) => model.selector),
+    ['openai/gpt-4.1'],
+  );
   const saved = readJsonFile(file);
   assert.equal((saved.providers as Array<{ name: string }>).length, 2);
 });
@@ -177,10 +183,7 @@ test('Qwen add writes the legacy provider schema and env reference', () => {
   assert.equal(saved.$version, 1);
   assert.equal(saved.theme, 'dark');
   assert.equal((saved.model as Record<string, unknown>).name, 'openrouter/anthropic/claude-sonnet-4');
-  assert.equal(
-    ((saved.security as Record<string, Record<string, unknown>>).auth as Record<string, unknown>).selectedType,
-    'openrouter',
-  );
+  assert.equal(((saved.security as Record<string, Record<string, unknown>>).auth as Record<string, unknown>).selectedType, 'openrouter');
   const providers = saved.providers as Record<string, Record<string, unknown>>;
   assert.equal(providers.openrouter?.authType, undefined);
   assert.equal(providers.openrouter?.apiKey, '$OH_MY_CLI_TEST_KEY');
@@ -214,35 +217,41 @@ test('Qwen remove deletes an empty provider only when requested', () => {
 
 test('Qwen lists modelProviders alongside legacy providers', () => {
   const file = path.join(tempDir(), 'settings.json');
-  fs.writeFileSync(file, JSON.stringify({
-    $version: 4,
-    modelProviders: {
-      openai: [{
-        id: 'gpt-4o',
-        name: 'GPT-4o',
-        envKey: 'OPENAI_API_KEY',
-        baseUrl: 'https://api.openai.com/v1',
-        generationConfig: {
-          contextWindowSize: 128000,
-          samplingParams: { max_tokens: 4096 },
-        },
-        capabilities: {
-          vision: true,
-          agent: true,
-          reasoning: { thinking: true, efforts: ['low', 'high'] },
-        },
-      }],
-      custom: [{ id: 'claude', baseUrl: 'https://example.com/v1' }],
-    },
-    providerProtocol: { custom: 'anthropic' },
-    providers: {
-      legacy: {
-        protocol: 'openai',
-        baseUrl: 'https://legacy.example.com/v1',
-        models: [{ model: 'old-model' }],
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      $version: 4,
+      modelProviders: {
+        openai: [
+          {
+            id: 'gpt-4o',
+            name: 'GPT-4o',
+            envKey: 'OPENAI_API_KEY',
+            baseUrl: 'https://api.openai.com/v1',
+            generationConfig: {
+              contextWindowSize: 128000,
+              samplingParams: { max_tokens: 4096 },
+            },
+            capabilities: {
+              vision: true,
+              agent: true,
+              reasoning: { thinking: true, efforts: ['low', 'high'] },
+            },
+          },
+        ],
+        custom: [{ id: 'claude', baseUrl: 'https://example.com/v1' }],
       },
-    },
-  }), 'utf8');
+      providerProtocol: { custom: 'anthropic' },
+      providers: {
+        legacy: {
+          protocol: 'openai',
+          baseUrl: 'https://legacy.example.com/v1',
+          models: [{ model: 'old-model' }],
+        },
+      },
+    }),
+    'utf8',
+  );
 
   const models = listQwenModels(file);
   assert.equal(models.length, 3);
@@ -271,35 +280,42 @@ test('Qwen rejects malformed modelProviders arrays', () => {
 test('Qwen adds models to modelProviders without replacing legacy providers', () => {
   process.env.OH_MY_CLI_TEST_KEY = 'not-a-real-key';
   const file = path.join(tempDir(), 'settings.json');
-  fs.writeFileSync(file, JSON.stringify({
-    $version: 4,
-    theme: 'dark',
-    modelProviders: { openai: [{ id: 'existing-model' }] },
-    providers: {
-      legacy: {
-        protocol: 'openai',
-        baseUrl: 'https://legacy.example.com/v1',
-        models: [{ model: 'old-model' }],
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      $version: 4,
+      theme: 'dark',
+      modelProviders: { openai: [{ id: 'existing-model' }] },
+      providers: {
+        legacy: {
+          protocol: 'openai',
+          baseUrl: 'https://legacy.example.com/v1',
+          models: [{ model: 'old-model' }],
+        },
       },
-    },
-  }), 'utf8');
+    }),
+    'utf8',
+  );
 
-  applyChangePlan(addQwenModel(baseInput('qwen', {
-    displayName: 'Claude Sonnet 4',
-    credential: { kind: 'env', explicit: true, envName: 'OH_MY_CLI_TEST_KEY' },
-    reasoning: true,
-    reasoningEfforts: ['low', 'high'],
-    setDefault: true,
-  }), file), false);
+  applyChangePlan(
+    addQwenModel(
+      baseInput('qwen', {
+        displayName: 'Claude Sonnet 4',
+        credential: { kind: 'env', explicit: true, envName: 'OH_MY_CLI_TEST_KEY' },
+        reasoning: true,
+        reasoningEfforts: ['low', 'high'],
+        setDefault: true,
+      }),
+      file,
+    ),
+    false,
+  );
 
   const saved = readJsonFile(file);
   assert.equal(saved.$version, 4);
   assert.equal(saved.theme, 'dark');
   assert.equal((saved.model as Record<string, unknown>).name, 'anthropic/claude-sonnet-4');
-  assert.equal(
-    ((saved.security as Record<string, Record<string, unknown>>).auth as Record<string, unknown>).selectedType,
-    'openrouter',
-  );
+  assert.equal(((saved.security as Record<string, Record<string, unknown>>).auth as Record<string, unknown>).selectedType, 'openrouter');
   assert.equal((saved.providerProtocol as Record<string, string>).openrouter, 'openai');
   assert.deepEqual((saved.providers as Record<string, unknown>).legacy, {
     protocol: 'openai',
@@ -307,41 +323,55 @@ test('Qwen adds models to modelProviders without replacing legacy providers', ()
     models: [{ model: 'old-model' }],
   });
   const models = (saved.modelProviders as Record<string, Array<Record<string, unknown>>>).openrouter;
-  assert.deepEqual(models, [{
-    id: 'anthropic/claude-sonnet-4',
-    name: 'Claude Sonnet 4',
-    baseUrl: 'https://openrouter.ai/api/v1',
-    envKey: 'OH_MY_CLI_TEST_KEY',
-    capabilities: {
-      vision: true,
-      agent: true,
-      reasoning: { thinking: true, efforts: ['low', 'high'], disableField: 'enable_thinking' },
+  assert.deepEqual(models, [
+    {
+      id: 'anthropic/claude-sonnet-4',
+      name: 'Claude Sonnet 4',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      envKey: 'OH_MY_CLI_TEST_KEY',
+      capabilities: {
+        vision: true,
+        agent: true,
+        reasoning: { thinking: true, efforts: ['low', 'high'], disableField: 'enable_thinking' },
+      },
+      generationConfig: {
+        contextWindowSize: 200000,
+        samplingParams: { max_tokens: 64000 },
+      },
     },
-    generationConfig: {
-      contextWindowSize: 200000,
-      samplingParams: { max_tokens: 64000 },
-    },
-  }]);
+  ]);
   assert.equal(listQwenModels(file).find((model) => model.selector === 'openrouter/anthropic/claude-sonnet-4')?.tools, true);
 });
 
 test('Qwen keeps existing modelProviders credentials unless explicitly changed', () => {
   const file = path.join(tempDir(), 'settings.json');
-  fs.writeFileSync(file, JSON.stringify({
-    $version: 4,
-    modelProviders: {
-      openrouter: [{
-        id: 'anthropic/claude-sonnet-4',
-        baseUrl: 'https://openrouter.ai/api/v1',
-        envKey: 'EXISTING_API_KEY',
-      }],
-    },
-    providerProtocol: { openrouter: 'openai' },
-  }), 'utf8');
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      $version: 4,
+      modelProviders: {
+        openrouter: [
+          {
+            id: 'anthropic/claude-sonnet-4',
+            baseUrl: 'https://openrouter.ai/api/v1',
+            envKey: 'EXISTING_API_KEY',
+          },
+        ],
+      },
+      providerProtocol: { openrouter: 'openai' },
+    }),
+    'utf8',
+  );
 
-  applyChangePlan(addQwenModel(baseInput('qwen', {
-    credential: { kind: 'env', explicit: false, envName: 'REPLACEMENT_API_KEY' },
-  }), file), false);
+  applyChangePlan(
+    addQwenModel(
+      baseInput('qwen', {
+        credential: { kind: 'env', explicit: false, envName: 'REPLACEMENT_API_KEY' },
+      }),
+      file,
+    ),
+    false,
+  );
   const saved = readJsonFile(file);
   const models = (saved.modelProviders as Record<string, Array<Record<string, unknown>>>).openrouter;
   assert.equal(models?.[0]?.envKey, 'EXISTING_API_KEY');
@@ -349,20 +379,27 @@ test('Qwen keeps existing modelProviders credentials unless explicitly changed',
 
 test('Qwen stores inline modelProviders credentials under a redactable env key', () => {
   const file = path.join(tempDir(), 'settings.json');
-  fs.writeFileSync(file, JSON.stringify({
-    $version: 4,
-    modelProviders: {
-      local: [{ id: 'qwen3-coder', baseUrl: 'http://127.0.0.1:8000/v1', envKey: 'CUSTOM' }],
-    },
-    providerProtocol: { local: 'openai' },
-  }), 'utf8');
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      $version: 4,
+      modelProviders: {
+        local: [{ id: 'qwen3-coder', baseUrl: 'http://127.0.0.1:8000/v1', envKey: 'CUSTOM' }],
+      },
+      providerProtocol: { local: 'openai' },
+    }),
+    'utf8',
+  );
 
-  const plan = addQwenModel(baseInput('qwen', {
-    provider: 'local',
-    model: 'qwen3-coder',
-    baseUrl: 'http://127.0.0.1:8000/v1',
-    credential: { kind: 'inline', explicit: true, value: 'not-a-real-secret' },
-  }), file);
+  const plan = addQwenModel(
+    baseInput('qwen', {
+      provider: 'local',
+      model: 'qwen3-coder',
+      baseUrl: 'http://127.0.0.1:8000/v1',
+      credential: { kind: 'inline', explicit: true, value: 'not-a-real-secret' },
+    }),
+    file,
+  );
   const after = (plan.changes[0] as { after: Record<string, unknown> }).after;
   const models = (after.modelProviders as Record<string, Array<Record<string, unknown>>>).local;
   assert.equal(models?.[0]?.envKey, 'OMC_LOCAL_API_KEY');
@@ -379,7 +416,10 @@ test('Qwen removes modelProviders entries and their custom protocol mapping', ()
 
   let saved = readJsonFile(file);
   let providers = saved.modelProviders as Record<string, Array<Record<string, unknown>>>;
-  assert.deepEqual(providers.openrouter?.map((model) => model.id), ['second-model']);
+  assert.deepEqual(
+    providers.openrouter?.map((model) => model.id),
+    ['second-model'],
+  );
   assert.equal((saved.providerProtocol as Record<string, string>).openrouter, 'openai');
 
   applyChangePlan(removeQwenModel('openrouter', 'second-model', true, file), false);

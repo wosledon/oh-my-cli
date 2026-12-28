@@ -39,7 +39,7 @@ test('fetchModelsDev validates and normalizes the catalog', async (t) => {
     );
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+  t.after(() => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))));
 
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
@@ -65,17 +65,19 @@ test('fetchModelsDev caches responses and refresh bypasses the cache', async (t)
   const server = createServer((_request, response) => {
     requests += 1;
     response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify({
-      demo: {
-        id: 'demo',
-        name: 'Demo Provider',
-        api: 'https://example.test/v1',
-        models: { 'demo-model': { id: 'demo-model', name: 'Demo Model', tool_call: true } },
-      },
-    }));
+    response.end(
+      JSON.stringify({
+        demo: {
+          id: 'demo',
+          name: 'Demo Provider',
+          api: 'https://example.test/v1',
+          models: { 'demo-model': { id: 'demo-model', name: 'Demo Model', tool_call: true } },
+        },
+      }),
+    );
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+  t.after(() => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))));
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
   const url = `http://127.0.0.1:${address.port}/api.json`;
@@ -87,6 +89,30 @@ test('fetchModelsDev caches responses and refresh bypasses the cache', async (t)
   const refreshed = await fetchModelsDev(url, { refresh: true });
   assert.equal(requests, 2);
   assert.equal(refreshed.providers.length, 1);
+  const stale = await fetchModelsDev(url, {
+    cacheTtlMs: -1,
+    fetchImpl: async () => {
+      throw new Error('offline');
+    },
+  });
+  assert.equal(stale.stale, true);
+  assert.equal(stale.providers.length, 1);
+});
+
+test('fetchModelsDev rejects oversized responses before parsing', async (t) => {
+  const previous = process.env.OH_MY_CLI_MODELS_DEV_MAX_BYTES;
+  process.env.OH_MY_CLI_MODELS_DEV_MAX_BYTES = '8';
+  t.after(() => {
+    if (previous === undefined) delete process.env.OH_MY_CLI_MODELS_DEV_MAX_BYTES;
+    else process.env.OH_MY_CLI_MODELS_DEV_MAX_BYTES = previous;
+  });
+  await assert.rejects(
+    fetchModelsDev('https://models.dev/api.json', {
+      cache: false,
+      fetchImpl: async () => new Response(JSON.stringify({ demo: { models: {} } }), { status: 200 }),
+    }),
+    /exceeds the 8-byte limit/,
+  );
 });
 
 test('Codex protocol inference defaults to Responses and rejects Chat Completions', () => {

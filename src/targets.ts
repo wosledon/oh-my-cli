@@ -14,6 +14,8 @@ export interface TargetMetadata {
   shortLabel: string;
   command: string;
   protocols: Protocol[];
+  defaultProtocol: Protocol;
+  multiModel: boolean;
   configPath: () => string;
 }
 
@@ -23,6 +25,8 @@ export const TARGET_METADATA: Record<TargetId, TargetMetadata> = {
     shortLabel: 'Copilot',
     command: 'copilot',
     protocols: ['openai', 'anthropic', 'google', 'azure'],
+    defaultProtocol: 'openai',
+    multiModel: true,
     configPath: () => copilotProvidersPath(),
   },
   qwen: {
@@ -30,6 +34,8 @@ export const TARGET_METADATA: Record<TargetId, TargetMetadata> = {
     shortLabel: 'Qwen',
     command: 'qwen',
     protocols: ['openai', 'openai-responses', 'anthropic', 'gemini'],
+    defaultProtocol: 'openai',
+    multiModel: true,
     configPath: () => qwenSettingsPath(),
   },
   codex: {
@@ -37,6 +43,8 @@ export const TARGET_METADATA: Record<TargetId, TargetMetadata> = {
     shortLabel: 'Codex',
     command: 'codex',
     protocols: ['openai-responses'],
+    defaultProtocol: 'openai-responses',
+    multiModel: false,
     configPath: () => codexConfigPath(),
   },
   kimi: {
@@ -44,6 +52,8 @@ export const TARGET_METADATA: Record<TargetId, TargetMetadata> = {
     shortLabel: 'Kimi',
     command: 'kimi',
     protocols: ['openai', 'openai-responses', 'anthropic', 'gemini'],
+    defaultProtocol: 'openai',
+    multiModel: true,
     configPath: () => kimiConfigPath(),
   },
   pi: {
@@ -51,6 +61,8 @@ export const TARGET_METADATA: Record<TargetId, TargetMetadata> = {
     shortLabel: 'Pi',
     command: 'pi',
     protocols: ['openai', 'openai-responses', 'anthropic', 'gemini'],
+    defaultProtocol: 'openai',
+    multiModel: true,
     configPath: () => piModelsPath(),
   },
   step: {
@@ -58,6 +70,8 @@ export const TARGET_METADATA: Record<TargetId, TargetMetadata> = {
     shortLabel: 'Step',
     command: 'step',
     protocols: ['openai', 'openai-responses', 'anthropic', 'gemini'],
+    defaultProtocol: 'openai',
+    multiModel: true,
     configPath: () => stepModelsPath(),
   },
   claude: {
@@ -65,6 +79,8 @@ export const TARGET_METADATA: Record<TargetId, TargetMetadata> = {
     shortLabel: 'Claude',
     command: 'claude',
     protocols: ['anthropic'],
+    defaultProtocol: 'anthropic',
+    multiModel: false,
     configPath: () => claudeSettingsPath(),
   },
 };

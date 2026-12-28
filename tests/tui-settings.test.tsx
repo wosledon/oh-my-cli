@@ -2,31 +2,104 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import React from 'react';
 import { test } from 'node:test';
 import { render } from 'ink-testing-library';
 import { TuiApp } from '../src/tui.js';
 import type { TargetStatus } from '../src/detect.js';
+import { defaultForm, fieldsFor, formFromConfiguredModel } from '../src/tui-form.js';
+import type { ConfiguredModel, TargetId } from '../src/types.js';
+import { targetMetadata } from '../src/targets.js';
+import { tick, waitForFrame } from './tui-test-utils.js';
+const detector = async (): Promise<TargetStatus[]> => [
+  {
+    target: 'copilot',
+    command: 'copilot',
+    installed: true,
+    configPath: 'providers.json',
+    settingsPath: 'settings.json',
+    configExists: true,
+    configValid: true,
+    modelCount: 0,
+  },
+];
 
-const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 40));
-const detector = async (): Promise<TargetStatus[]> => [{
-  target: 'copilot',
-  command: 'copilot',
-  installed: true,
-  configPath: 'providers.json',
-  settingsPath: 'settings.json',
-  configExists: true,
-  configValid: true,
-  modelCount: 0,
-}];
+test('TUI supports Chinese through OH_MY_CLI_LANG', async () => {
+  process.env.OH_MY_CLI_LANG = 'zh';
+  const { lastFrame, unmount } = render(<TuiApp options={{}} detector={detector} />);
+  try {
+    await waitForFrame(lastFrame, /配置来源/);
+    await waitForFrame(lastFrame, /手动配置/);
+  } finally {
+    process.env.OH_MY_CLI_LANG = 'en';
+    unmount();
+  }
+});
+
+test('TUI exposes reasoning effort for every supported target and source', () => {
+  const targets: TargetId[] = ['copilot', 'qwen', 'codex', 'kimi', 'pi', 'step', 'claude'];
+  for (const target of targets) {
+    assert.equal(defaultForm(target).reasoningEffort, 'low');
+    assert.equal(defaultForm(target).reasoning, 'false');
+    for (const source of ['manual', 'models.dev'] as const) {
+      assert.equal(
+        fieldsFor(target, source, ['low', 'high']).some((field) => field.key === 'reasoningEffort'),
+        true,
+        `${target}/${source}`,
+      );
+    }
+  }
+  assert.equal(defaultForm('claude').protocol, 'anthropic');
+  assert.equal(targetMetadata('codex').multiModel, false);
+  assert.equal(targetMetadata('claude').multiModel, false);
+});
+
+test('registered models can be loaded into the edit form without losing capabilities', () => {
+  const model: ConfiguredModel = {
+    target: 'pi',
+    provider: 'local',
+    model: 'custom',
+    selector: 'local/custom',
+    baseUrl: 'https://example.com/v1',
+    protocol: 'openai',
+    credential: 'env',
+    credentialEnv: 'LOCAL_API_KEY',
+    contextWindow: 262144,
+    outputLimit: 32768,
+    vision: true,
+    tools: true,
+    reasoning: true,
+    reasoningEfforts: ['medium', 'high'],
+  };
+  const form = formFromConfiguredModel(model);
+  assert.equal(form.baseUrl, model.baseUrl);
+  assert.equal(form.contextWindow, '262144');
+  assert.equal(form.outputLimit, '32768');
+  assert.equal(form.vision, 'true');
+  assert.equal(form.reasoning, 'true');
+  assert.equal(form.reasoningEffort, 'medium');
+  assert.equal(form.credentialValue, 'LOCAL_API_KEY');
+});
+
+test('TUI shows a resize prompt instead of clipping a tiny terminal', async () => {
+  const { lastFrame, stdout, unmount } = render(<TuiApp options={{}} detector={detector} />);
+  try {
+    Object.defineProperty(stdout, 'columns', { value: 40, configurable: true });
+    Object.defineProperty(stdout, 'rows', { value: 10, configurable: true });
+    stdout.emit('resize');
+    await waitForFrame(lastFrame, /Terminal too small/);
+    await waitForFrame(lastFrame, /60 × 14/);
+  } finally {
+    unmount();
+  }
+});
 
 test('TUI avoids full-screen frames and keeps navigation visible', async () => {
   const { lastFrame, stdin, stdout, unmount } = render(<TuiApp options={{}} detector={detector} />);
   try {
-    Object.defineProperty(stdout, 'rows', { value: 12, configurable: true });
+    Object.defineProperty(stdout, 'rows', { value: 16, configurable: true });
     stdout.emit('resize');
     await tick();
-    assert.ok((lastFrame() ?? '').split('\n').length < 12);
+    assert.ok((lastFrame() ?? '').split('\n').length < 16);
     stdin.write('1');
     await tick();
     stdin.write('\r');
@@ -49,8 +122,8 @@ test('TUI avoids full-screen frames and keeps navigation visible', async () => {
     await tick();
     stdin.write('\u0013');
     await tick();
-    assert.match(lastFrame() ?? '', /Review changes/);
-    assert.match(lastFrame() ?? '', /https:\/\/example\.com\/v1/);
+    await waitForFrame(lastFrame, /Review changes/);
+    await waitForFrame(lastFrame, /https:\/\/example\.com\/v1/);
   } finally {
     unmount();
   }
@@ -85,22 +158,23 @@ test('TUI saves the selected reasoning effort for a manual model', async () => {
       stdin.write('\u001B[B');
       await tick();
     }
-    stdin.write('\u001B[6~');
+    await waitForFrame(lastFrame, /Reasoning support/);
+    stdin.write('\u001B[C');
     await tick();
-    stdin.write('\u001B[6~');
+    stdin.write('\u001B[B');
     await tick();
-    assert.match(lastFrame() ?? '', /Reasoning effort/);
+    await waitForFrame(lastFrame, /Reasoning effort/);
     stdin.write('\u001B[C');
     await tick();
     stdin.write('\u001B[C');
     await tick();
     stdin.write('\u0013');
     await tick();
-    assert.match(lastFrame() ?? '', /Effort\s+high/);
+    await waitForFrame(lastFrame, /Effort\s+high/);
     stdin.write('\r');
     await tick();
     await tick();
-    assert.match(lastFrame() ?? '', /Models written/);
+    await waitForFrame(lastFrame, /Models written/);
     const providers = JSON.parse(fs.readFileSync(config, 'utf8')) as {
       models: Array<{ capabilities: { supports: { reasoning_effort: string[] } } }>;
     };

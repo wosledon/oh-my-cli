@@ -1,13 +1,6 @@
 import { fail } from './errors.js';
 import { copilotProvidersPath, copilotSettingsPath } from './paths.js';
-import type {
-  AddModelInput,
-  ChangePlan,
-  ConfiguredModel,
-  CredentialInput,
-  FileChange,
-  JsoncSetChange,
-} from './types.js';
+import type { AddModelInput, ChangePlan, ConfiguredModel, CredentialInput, FileChange, JsoncSetChange } from './types.js';
 import { envNameFromCommand, isRecord, readJsonFile, slugify, validateHttpUrl } from './util.js';
 
 interface CopilotProviderRecord extends Record<string, unknown> {
@@ -63,11 +56,7 @@ function envCommand(envName: string): string {
   return `printenv ${envName}`;
 }
 
-function applyCredential(
-  provider: CopilotProviderRecord,
-  credential: CredentialInput,
-  warnings: string[],
-): void {
+function applyCredential(provider: CopilotProviderRecord, credential: CredentialInput, warnings: string[]): void {
   if (credential.kind === 'inline' && credential.value) {
     provider.apiKey = credential.value;
     delete provider.apiKeyCommand;
@@ -93,12 +82,7 @@ function applyCredential(
   }
 }
 
-function mergeSupports(
-  existing: unknown,
-  vision?: boolean,
-  tools?: boolean,
-  reasoningEfforts?: string[],
-): unknown {
+function mergeSupports(existing: unknown, vision?: boolean, tools?: boolean, reasoningEfforts?: string[]): unknown {
   const current = isRecord(existing) ? existing : {};
   const supports = isRecord(current.supports) ? current.supports : {};
   return {
@@ -117,13 +101,7 @@ export function listCopilotModels(filePath = copilotProvidersPath()): Configured
   return config.models.flatMap((model) => {
     const provider = config.providers.find((entry) => entry.name === model.provider);
     if (!provider) return [];
-    const credential = provider.apiKeyCommand
-      ? 'command'
-      : provider.bearerToken
-        ? 'bearer'
-        : provider.apiKey
-          ? 'inline'
-          : 'none';
+    const credential = provider.apiKeyCommand ? 'command' : provider.bearerToken ? 'bearer' : provider.apiKey ? 'inline' : 'none';
     return [
       {
         target: 'copilot' as const,
@@ -135,22 +113,16 @@ export function listCopilotModels(filePath = copilotProvidersPath()): Configured
         protocol: (provider.type ?? 'openai') as ConfiguredModel['protocol'],
         wireModel: typeof model.wireModel === 'string' ? model.wireModel : undefined,
         displayName: typeof model.name === 'string' ? model.name : undefined,
-        contextWindow:
-          typeof model.maxContextWindowTokens === 'number' ? model.maxContextWindowTokens : undefined,
+        contextWindow: typeof model.maxContextWindowTokens === 'number' ? model.maxContextWindowTokens : undefined,
         outputLimit: typeof model.maxOutputTokens === 'number' ? model.maxOutputTokens : undefined,
-        vision:
-          isRecord(model.capabilities) &&
-          isRecord(model.capabilities.supports) &&
-          model.capabilities.supports.vision === true,
+        vision: isRecord(model.capabilities) && isRecord(model.capabilities.supports) && model.capabilities.supports.vision === true,
         tools:
           isRecord(model.capabilities) &&
           isRecord(model.capabilities.supports) &&
-          (model.capabilities.supports.toolCalls === true ||
-            model.capabilities.supports.tool_calls === true),
+          (model.capabilities.supports.toolCalls === true || model.capabilities.supports.tool_calls === true),
         credential,
-        credentialEnv: credential === 'command' && typeof provider.apiKeyCommand === 'string'
-          ? envNameFromCommand(provider.apiKeyCommand)
-          : undefined,
+        credentialEnv:
+          credential === 'command' && typeof provider.apiKeyCommand === 'string' ? envNameFromCommand(provider.apiKeyCommand) : undefined,
       },
     ];
   });
@@ -192,9 +164,7 @@ export function addCopilotModel(input: AddModelInput, filePath = copilotProvider
   if (input.providerDisplayName) provider.displayName = input.providerDisplayName;
 
   const modelId = input.alias ?? input.model;
-  const existingModel = config.models.find(
-    (entry) => entry.provider === providerName && entry.id === modelId,
-  );
+  const existingModel = config.models.find((entry) => entry.provider === providerName && entry.id === modelId);
   const newModel: CopilotModelRecord = {
     ...(existingModel ?? {}),
     id: modelId,
@@ -207,19 +177,11 @@ export function addCopilotModel(input: AddModelInput, filePath = copilotProvider
   if (input.displayName) newModel.name = input.displayName;
   if (input.contextWindow !== undefined) {
     newModel.maxContextWindowTokens = input.contextWindow;
-    newModel.maxPromptTokens = Math.max(
-      1,
-      input.outputLimit === undefined ? input.contextWindow : input.contextWindow - input.outputLimit,
-    );
+    newModel.maxPromptTokens = Math.max(1, input.outputLimit === undefined ? input.contextWindow : input.contextWindow - input.outputLimit);
   }
   if (input.outputLimit !== undefined) newModel.maxOutputTokens = input.outputLimit;
   if (input.vision !== undefined || input.tools !== undefined || input.reasoningEfforts?.length) {
-    newModel.capabilities = mergeSupports(
-      newModel.capabilities,
-      input.vision,
-      input.tools,
-      input.reasoningEfforts,
-    );
+    newModel.capabilities = mergeSupports(newModel.capabilities, input.vision, input.tools, input.reasoningEfforts);
   }
 
   if (existingModel) {
@@ -288,15 +250,10 @@ export function removeCopilotModel(
     fail('model_not_found', `Copilot model "${providerName}/${modelId}" was not found.`);
   }
   if (removeProvider && remainingModels.length > 0) {
-    fail(
-      'provider_in_use',
-      `Provider "${providerName}" still has configured models. Remove them first or omit --remove-provider.`,
-    );
+    fail('provider_in_use', `Provider "${providerName}" still has configured models. Remove them first or omit --remove-provider.`);
   }
 
-  config.models = config.models.filter(
-    (entry) => !(entry.provider === providerName && entry.id === modelId),
-  );
+  config.models = config.models.filter((entry) => !(entry.provider === providerName && entry.id === modelId));
   if (removeProvider) config.providers = config.providers.filter((entry) => entry.name !== providerName);
   return {
     target: 'copilot',

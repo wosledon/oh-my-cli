@@ -1,5 +1,7 @@
-import type { ChangePlan, FileChange } from './types.js';
-import { atomicWriteText, expandHome, writeJsonFile, writeJsoncPaths } from './util.js';
+import fs from 'node:fs';
+import { addBackupFile, createBackup, type BackupManifest } from './backup.js';
+import type { ChangePlan } from './types.js';
+import { atomicWriteBuffer, atomicWriteText, expandHome, writeJsonFile, writeJsoncPaths } from './util.js';
 
 export function applyChangePlan(plan: ChangePlan, dryRun: boolean): void {
   const seen = new Set<string>();
@@ -23,5 +25,52 @@ export function applyChangePlan(plan: ChangePlan, dryRun: boolean): void {
     } else {
       writeJsoncPaths(change.path, [{ setPath: change.setPath, value: change.value }]);
     }
+  }
+}
+
+interface FileSnapshot {
+  path: string;
+  content: Buffer | null;
+}
+
+export function applyChangePlansWithRollback(planFactories: Array<() => ChangePlan>): ChangePlan[] {
+  const snapshots = new Map<string, FileSnapshot>();
+  const applied: ChangePlan[] = [];
+  let backup: BackupManifest | undefined;
+  try {
+    for (const createPlan of planFactories) {
+      const plan = createPlan();
+      for (const change of plan.changes) {
+        const filePath = expandHome(change.path);
+        if (!snapshots.has(filePath)) {
+          snapshots.set(filePath, {
+            path: filePath,
+            content: fs.existsSync(filePath) ? fs.readFileSync(filePath) : null,
+          });
+          if (process.env.OH_MY_CLI_BACKUP === '1') {
+            backup ??= createBackup();
+            addBackupFile(backup, filePath);
+          }
+        }
+      }
+      applyChangePlan(plan, false);
+      applied.push(plan);
+    }
+    return applied;
+  } catch (error) {
+    const rollbackErrors: string[] = [];
+    for (const snapshot of Array.from(snapshots.values()).reverse()) {
+      try {
+        if (snapshot.content === null) fs.rmSync(snapshot.path, { force: true });
+        else atomicWriteBuffer(snapshot.path, snapshot.content);
+      } catch (rollbackError) {
+        rollbackErrors.push(`${snapshot.path}: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`);
+      }
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    if (rollbackErrors.length > 0) {
+      throw new Error(`${message} Rollback failed: ${rollbackErrors.join('; ')}`, { cause: error });
+    }
+    throw new Error(`${message} All changes from this batch were rolled back.`, { cause: error });
   }
 }

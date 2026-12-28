@@ -39,12 +39,7 @@ export function inferProtocol(provider: ModelsDevProvider, target: TargetId, wir
   return 'openai';
 }
 
-export function resolveBaseUrl(
-  provider: ModelsDevProvider,
-  target: TargetId,
-  protocol: Protocol,
-  override?: string,
-): string {
+export function resolveBaseUrl(provider: ModelsDevProvider, target: TargetId, protocol: Protocol, override?: string): string {
   if (override) return override;
   if (provider.api) return provider.api;
   if (protocol === 'anthropic') return 'https://api.anthropic.com';
@@ -54,8 +49,5 @@ export function resolveBaseUrl(
   }
   const defaultUrl = OPENAI_COMPATIBLE_DEFAULTS[provider.id];
   if (defaultUrl) return defaultUrl;
-  fail(
-    'missing_base_url',
-    `models.dev does not provide an API URL for provider "${provider.id}". Pass --base-url explicitly.`,
-  );
+  fail('missing_base_url', `models.dev does not provide an API URL for provider "${provider.id}". Pass --base-url explicitly.`);
 }

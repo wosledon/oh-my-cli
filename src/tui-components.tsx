@@ -3,6 +3,7 @@ import { Box, Text, useInput, useWindowSize } from 'ink';
 import Spinner from 'ink-spinner';
 import TextInput from 'ink-text-input';
 import type { ConfiguredModel } from './types.js';
+import { tr } from './i18n.js';
 import { KeyHint, MouseArea, Panel } from './tui-ui.js';
 import { theme } from './tui-theme.js';
 import { previewRegisteredEntries, type RegisteredDeleteTarget } from './tui-form.js';
@@ -46,50 +47,77 @@ export function RegisteredModelsSummary({
 
   return (
     <Panel
-      title="Registered models"
-      aside={<Text color={theme.faint}>{models.length} model{models.length === 1 ? '' : 's'} · {groups.length} provider{groups.length === 1 ? '' : 's'}</Text>}
+      title={tr('Registered models', '已注册模型')}
+      aside={
+        <Text color={theme.faint}>
+          {models.length} {tr('models', '个模型')} · {groups.length} {tr('providers', '个供应商')}
+        </Text>
+      }
     >
       {error ? <Text color={theme.red}>{error}</Text> : null}
-      {!error && models.length === 0 ? <Text color={theme.faint}>No models registered for this CLI yet.</Text> : null}
-      {!error && preview.map((group, groupIndex) => {
-        const providerEntryIndex = entryIndex;
-        entryIndex += 1;
-        return (
-          <Box key={group.provider} flexDirection="column" marginBottom={1}>
-            <MouseArea
-              id={`registered-provider-${groupIndex}`}
-              compact
-              active={keyboardActive && cursor === providerEntryIndex}
-              onSelect={() => onDelete({ kind: 'provider', provider: group.provider })}
-            >
-              <Text color={theme.accent} bold>{keyboardActive && cursor === providerEntryIndex ? '▸ ' : '▍ '}{group.displayName ?? group.provider}</Text>
-              <Text color={theme.faint}>   {groups[groupIndex]!.models.length}{group.models.length < groups[groupIndex]!.models.length ? ` (${group.models.length} shown)` : ''} model{groups[groupIndex]!.models.length === 1 ? '' : 's'} · enter/click to delete</Text>
-            </MouseArea>
-            {group.models.map((model, modelIndex) => {
-              const modelEntryIndex = entryIndex;
-              entryIndex += 1;
-              return (
-                <MouseArea
-                  key={`${group.provider}/${model.model}`}
-                  id={`registered-model-${groupIndex}-${modelIndex}`}
-                  compact
-                  active={keyboardActive && cursor === modelEntryIndex}
-                  onSelect={() => onDelete({ kind: 'model', provider: group.provider, model: model.model })}
-                >
-                  <Text color={theme.muted}>   {keyboardActive && cursor === modelEntryIndex ? '▸' : '└─'} {model.displayName ?? model.model}</Text>
-                  <Text color={theme.faint}>      {model.model} · {model.protocol}</Text>
-                </MouseArea>
-              );
-            })}
-          </Box>
-        );
-      })}
-      {hiddenModels > 0 ? <Text color={theme.faint}>+{hiddenModels} more registered model{hiddenModels === 1 ? '' : 's'}</Text> : null}
+      {!error && models.length === 0 ? (
+        <Text color={theme.faint}>{tr('No models registered for this CLI yet.', '当前 CLI 尚未注册模型。')}</Text>
+      ) : null}
+      {!error &&
+        preview.map((group, groupIndex) => {
+          const providerEntryIndex = entryIndex;
+          entryIndex += 1;
+          return (
+            <Box key={group.provider} flexDirection="column" marginBottom={1}>
+              <MouseArea
+                id={`registered-provider-${groupIndex}`}
+                compact
+                active={keyboardActive && cursor === providerEntryIndex}
+                onSelect={() => onDelete({ kind: 'provider', provider: group.provider })}
+              >
+                <Text color={theme.accent} bold>
+                  {keyboardActive && cursor === providerEntryIndex ? '▸ ' : '▍ '}
+                  {group.displayName ?? group.provider}
+                </Text>
+                <Text color={theme.faint}>
+                  {' '}
+                  {groups[groupIndex]!.models.length}
+                  {group.models.length < groups[groupIndex]!.models.length
+                    ? tr(` (${group.models.length} shown)`, `（显示 ${group.models.length} 个）`)
+                    : ''}{' '}
+                  {tr('models', '个模型')} · {tr('enter/click to delete', 'enter/点击删除')}
+                </Text>
+              </MouseArea>
+              {group.models.map((model, modelIndex) => {
+                const modelEntryIndex = entryIndex;
+                entryIndex += 1;
+                return (
+                  <MouseArea
+                    key={`${group.provider}/${model.model}`}
+                    id={`registered-model-${groupIndex}-${modelIndex}`}
+                    compact
+                    active={keyboardActive && cursor === modelEntryIndex}
+                    onSelect={() => onDelete({ kind: 'model', provider: group.provider, model: model.model })}
+                  >
+                    <Text color={theme.muted}>
+                      {' '}
+                      {keyboardActive && cursor === modelEntryIndex ? '▸' : '└─'} {model.displayName ?? model.model}
+                    </Text>
+                    <Text color={theme.faint}>
+                      {' '}
+                      {model.model} · {model.protocol}
+                    </Text>
+                  </MouseArea>
+                );
+              })}
+            </Box>
+          );
+        })}
+      {hiddenModels > 0 ? (
+        <Text color={theme.faint}>{tr(`+${hiddenModels} more registered models`, `另有 ${hiddenModels} 个已注册模型`)}</Text>
+      ) : null}
       {models.length > 0 ? (
         <Box marginTop={1}>
           <MouseArea id="registered-manage" active={keyboardActive && cursor === entries.length} onSelect={onManage}>
             <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
-              <Text color={theme.accent} bold>▸ Manage registered models</Text>
+              <Text color={theme.accent} bold>
+                ▸ {tr('Manage registered models', '管理已注册模型')}
+              </Text>
               <Text color={theme.faint}>tab / m</Text>
             </Box>
           </MouseArea>
@@ -110,6 +138,8 @@ export function SearchPicker({
   renderItem,
   onSelect,
   onBack,
+  onEdit,
+  onRetry,
   loading,
   error,
   selectedIds,
@@ -126,6 +156,8 @@ export function SearchPicker({
   renderItem: (item: { id: string; label: string; hint?: string }) => React.ReactNode;
   onSelect?: (item: { id: string; label: string; hint?: string }) => void;
   onBack: () => void;
+  onEdit?: (item: { id: string; label: string; hint?: string }) => void;
+  onRetry?: () => void;
   loading?: boolean;
   error?: string;
   selectedIds?: string[];
@@ -151,6 +183,10 @@ export function SearchPicker({
       onBack();
       return;
     }
+    if (error && input === 'r' && onRetry) {
+      onRetry();
+      return;
+    }
     if (key.ctrl) return;
     if (loading) return;
     if (items.length === 0) {
@@ -164,6 +200,8 @@ export function SearchPicker({
     } else if (input === ' ' && onToggle && items[cursor]) {
       onToggle(items[cursor].id);
       setSearchNonce((current) => current + 1);
+    } else if (input === 'e' && onEdit && items[cursor]) {
+      onEdit(items[cursor]);
     } else if (key.return && items[cursor]) {
       if (onConfirm) {
         onConfirm(selectedIds?.length ? selectedIds : [items[cursor].id]);
@@ -177,8 +215,21 @@ export function SearchPicker({
 
   return (
     <Panel title={title} aside={aside}>
-      {loading ? <Text color={theme.muted}><Spinner /> Loading models.dev…</Text> : null}
-      {error ? <Text color={theme.red}>{error}</Text> : null}
+      {loading ? (
+        <Text color={theme.muted}>
+          <Spinner /> {tr('Loading models.dev…', '正在加载 models.dev…')}
+        </Text>
+      ) : null}
+      {error ? (
+        <Box flexDirection="column">
+          <Text color={theme.red}>{error}</Text>
+          {onRetry ? (
+            <MouseArea id={`picker-retry-${title}`} compact onSelect={onRetry}>
+              <Text color={theme.accent}>{tr('Retry (r)', '重试 (r)')}</Text>
+            </MouseArea>
+          ) : null}
+        </Box>
+      ) : null}
       {!loading && !error ? (
         <>
           <Box marginBottom={2}>
@@ -186,13 +237,13 @@ export function SearchPicker({
             <Text> </Text>
             <TextInput
               key={searchNonce}
-              placeholder="Filter providers or models…"
+              placeholder={tr('Filter providers or models…', '筛选供应商或模型…')}
               value={search}
               onChange={(value: string) => setSearch(onToggle ? value.replaceAll(' ', '') : value)}
               focus
             />
           </Box>
-          {items.length === 0 ? <Text color={theme.faint}>No matches.</Text> : null}
+          {items.length === 0 ? <Text color={theme.faint}>{tr('No matches.', '没有匹配结果。')}</Text> : null}
           {visible.map((item, index) => {
             const active = cursor === viewport + index;
             const checked = selectedIds?.includes(item.id) ?? false;
@@ -209,10 +260,12 @@ export function SearchPicker({
                 }}
               >
                 <Box flexDirection="row">
-                  <Box width={3}><Text color={active ? theme.accent : theme.faint} bold={active}>{active ? '▸' : ' '}</Text></Box>
-                  {onToggle ? (
-                    <Text color={checked ? theme.accent : theme.faint}>{checked ? '◉' : '○'}</Text>
-                  ) : null}
+                  <Box width={3}>
+                    <Text color={active ? theme.accent : theme.faint} bold={active}>
+                      {active ? '▸' : ' '}
+                    </Text>
+                  </Box>
+                  {onToggle ? <Text color={checked ? theme.accent : theme.faint}>{checked ? '◉' : '○'}</Text> : null}
                   <Text> </Text>
                   {renderItem(item)}
                 </Box>
@@ -221,14 +274,26 @@ export function SearchPicker({
           })}
           {items.length > visibleCount ? (
             <Box marginTop={1} paddingTop={1} borderTop={true} borderColor={theme.border}>
-              <Text color={theme.faint}>Showing {visible.length} of {items.length}</Text>
+              <Text color={theme.faint}>
+                {tr(`Showing ${visible.length} of ${items.length}`, `显示 ${visible.length} / ${items.length}`)}
+              </Text>
             </Box>
           ) : null}
           <Box marginTop={1}>
             <Text color={theme.faint}>
-              <KeyHint>↑/↓</KeyHint> move ·
-              {onToggle ? <Text><KeyHint>space</KeyHint> select · </Text> : null}
-              <KeyHint>enter</KeyHint> {onToggle ? 'confirm' : 'select'} · <KeyHint>esc</KeyHint> back
+              <KeyHint>↑/↓</KeyHint> {tr('move', '移动')} ·
+              {onToggle ? (
+                <Text>
+                  <KeyHint>space</KeyHint> {tr('select', '选择')} ·{' '}
+                </Text>
+              ) : null}
+              <KeyHint>enter</KeyHint> {onToggle ? tr('confirm', '确认') : tr('select', '选择')} ·{' '}
+              {onEdit ? (
+                <>
+                  <KeyHint>e</KeyHint> {tr('edit', '编辑')} ·{' '}
+                </>
+              ) : null}
+              <KeyHint>esc</KeyHint> {tr('back', '返回')}
             </Text>
           </Box>
         </>
@@ -237,14 +302,16 @@ export function SearchPicker({
         {onConfirm && selectedIds && selectedIds.length > 0 ? (
           <MouseArea id={`picker-confirm-${title}`} active onSelect={() => onConfirm(selectedIds)}>
             <Box backgroundColor={theme.accentSoft} paddingX={1} justifyContent="space-between">
-              <Text color={theme.accent} bold>▸ Continue with {selectedIds.length} selected</Text>
+              <Text color={theme.accent} bold>
+                ▸ {tr(`Continue with ${selectedIds.length} selected`, `继续（已选 ${selectedIds.length} 个）`)}
+              </Text>
               <Text color={theme.faint}>enter</Text>
             </Box>
           </MouseArea>
         ) : null}
         <MouseArea id={`picker-back-${title}`} compact onSelect={onBack}>
           <Box paddingX={1} justifyContent="space-between">
-            <Text color={theme.muted}>← Back</Text>
+            <Text color={theme.muted}>← {tr('Back', '返回')}</Text>
             <Text color={theme.faint}>esc</Text>
           </Box>
         </MouseArea>

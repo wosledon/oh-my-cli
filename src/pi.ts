@@ -29,26 +29,36 @@ export function listPiModels(filePath = piModelsPath()): ConfiguredModel[] {
       if (!isRecord(model) || typeof model.id !== 'string') return [];
       const api = typeof model.api === 'string' ? model.api : typeof value.api === 'string' ? value.api : 'openai-completions';
       const thinking = isRecord(model.thinkingLevelMap) ? model.thinkingLevelMap : {};
-      return [{
-        target: 'pi' as const,
-        provider: id,
-        model: model.id,
-        selector: `${id}/${model.id}`,
-        baseUrl: typeof model.baseUrl === 'string' ? model.baseUrl : typeof value.baseUrl === 'string' ? value.baseUrl : '',
-        protocol: api === 'anthropic-messages' ? 'anthropic' : api === 'google-generative-ai' ? 'gemini' : api === 'openai-responses' ? 'openai-responses' : 'openai',
-        contextWindow: typeof model.contextWindow === 'number' ? model.contextWindow : undefined,
-        outputLimit: typeof model.maxTokens === 'number' ? model.maxTokens : undefined,
-        vision: Array.isArray(model.input) && model.input.includes('image'),
-        tools: true,
-        credential: typeof value.apiKey === 'string' && value.apiKey.startsWith('$')
-          ? 'env'
-          : typeof value.apiKey === 'string' && value.apiKey && value.apiKey !== 'none'
-            ? 'inline'
-            : 'none',
-        credentialEnv: typeof value.apiKey === 'string' && value.apiKey.startsWith('$') ? value.apiKey.slice(1) : undefined,
-        reasoning: model.reasoning === true,
-        reasoningEfforts: Object.keys(thinking).filter((key) => typeof thinking[key] === 'string'),
-      }];
+      return [
+        {
+          target: 'pi' as const,
+          provider: id,
+          model: model.id,
+          selector: `${id}/${model.id}`,
+          baseUrl: typeof model.baseUrl === 'string' ? model.baseUrl : typeof value.baseUrl === 'string' ? value.baseUrl : '',
+          protocol:
+            api === 'anthropic-messages'
+              ? 'anthropic'
+              : api === 'google-generative-ai'
+                ? 'gemini'
+                : api === 'openai-responses'
+                  ? 'openai-responses'
+                  : 'openai',
+          contextWindow: typeof model.contextWindow === 'number' ? model.contextWindow : undefined,
+          outputLimit: typeof model.maxTokens === 'number' ? model.maxTokens : undefined,
+          vision: Array.isArray(model.input) && model.input.includes('image'),
+          tools: true,
+          credential:
+            typeof value.apiKey === 'string' && value.apiKey.startsWith('$')
+              ? 'env'
+              : typeof value.apiKey === 'string' && value.apiKey && value.apiKey !== 'none'
+                ? 'inline'
+                : 'none',
+          credentialEnv: typeof value.apiKey === 'string' && value.apiKey.startsWith('$') ? value.apiKey.slice(1) : undefined,
+          reasoning: model.reasoning === true,
+          reasoningEfforts: Object.keys(thinking).filter((key) => typeof thinking[key] === 'string'),
+        },
+      ];
     });
   });
 }
@@ -57,21 +67,24 @@ export function addPiModel(input: AddModelInput, filePath = piModelsPath(), sett
   const raw = readJsonFile(filePath, { createMissing: true });
   const id = providerId(input);
   const providers = isRecord(raw.providers) ? { ...raw.providers } : {};
-  const existing = isRecord(providers[id]) ? providers[id] as Record<string, unknown> : {};
+  const existing = isRecord(providers[id]) ? (providers[id] as Record<string, unknown>) : {};
   const models = Array.isArray(existing.models) ? existing.models : [];
   const existingModel = models.find((entry) => isRecord(entry) && entry.id === input.model);
-  const thinkingLevelMap: Record<string, string | null> = {};
-  for (const effort of input.reasoningEfforts ?? []) thinkingLevelMap[effort] = effort;
+  const previous = isRecord(existingModel) ? existingModel : {};
   const model: Record<string, unknown> = {
-    ...(isRecord(existingModel) ? existingModel : {}),
+    ...previous,
     id: input.model,
     ...(input.displayName ? { name: input.displayName } : {}),
-    reasoning: Boolean(input.reasoning),
-    input: input.vision ? ['text', 'image'] : ['text'],
-    contextWindow: input.contextWindow ?? 128000,
-    maxTokens: input.outputLimit ?? 16384,
-    ...(Object.keys(thinkingLevelMap).length > 0 ? { thinkingLevelMap } : {}),
+    reasoning: input.reasoning ?? Boolean(previous.reasoning),
+    input: input.vision === undefined ? (previous.input ?? ['text']) : input.vision ? ['text', 'image'] : ['text'],
+    contextWindow: input.contextWindow ?? (typeof previous.contextWindow === 'number' ? previous.contextWindow : 128000),
+    maxTokens: input.outputLimit ?? (typeof previous.maxTokens === 'number' ? previous.maxTokens : 16384),
   };
+  if (input.reasoningEfforts !== undefined) {
+    const thinkingLevelMap = Object.fromEntries(input.reasoningEfforts.map((effort) => [effort, effort]));
+    if (input.reasoningEfforts.length > 0) model.thinkingLevelMap = thinkingLevelMap;
+    else delete model.thinkingLevelMap;
+  }
   const provider: Record<string, unknown> = {
     ...existing,
     ...(input.providerDisplayName ? { name: input.providerDisplayName } : {}),
@@ -90,11 +103,13 @@ export function addPiModel(input: AddModelInput, filePath = piModelsPath(), sett
     }
   }
   providers[id] = provider;
-  const changes: FileChange[] = [{
-    kind: 'json',
-    path: filePath,
-    after: { ...raw, providers },
-  }];
+  const changes: FileChange[] = [
+    {
+      kind: 'json',
+      path: filePath,
+      after: { ...raw, providers },
+    },
+  ];
 
   if (input.setDefault) {
     const settingsPath = settingsFile;
@@ -116,7 +131,7 @@ export function removePiModel(
   const raw = readJsonFile(filePath, { createMissing: true });
   const id = slugify(provider);
   const providers = isRecord(raw.providers) ? { ...raw.providers } : {};
-  const existing = isRecord(providers[id]) ? providers[id] as Record<string, unknown> : undefined;
+  const existing = isRecord(providers[id]) ? (providers[id] as Record<string, unknown>) : undefined;
   const models = Array.isArray(existing?.models) ? existing.models : [];
   if (!models.some((entry) => isRecord(entry) && entry.id === model)) {
     fail('model_not_found', `Pi model ${id}/${model} was not found.`);

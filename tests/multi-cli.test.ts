@@ -66,23 +66,24 @@ test('Codex writes provider, model and reasoning effort to config.toml', () => {
 
 test('Codex rejects Chat Completions providers', () => {
   const file = path.join(tempDir(), 'config.toml');
-  assert.throws(
-    () => addCodexModel(input('codex', { protocol: 'openai' }), file),
-    /Responses API only/,
-  );
+  assert.throws(() => addCodexModel(input('codex', { protocol: 'openai' }), file), /Responses API only/);
   assert.equal(fs.existsSync(file), false);
 });
 
 test('Codex treats an omitted wire_api as Responses', () => {
   const file = path.join(tempDir(), 'config.toml');
-  fs.writeFileSync(file, [
-    'model_provider = "custom"',
-    'model = "my-model"',
-    '[model_providers.custom]',
-    'name = "Custom"',
-    'base_url = "https://example.com/v1"',
-    'env_key = "CUSTOM_API_KEY"',
-  ].join('\n'), 'utf8');
+  fs.writeFileSync(
+    file,
+    [
+      'model_provider = "custom"',
+      'model = "my-model"',
+      '[model_providers.custom]',
+      'name = "Custom"',
+      'base_url = "https://example.com/v1"',
+      'env_key = "CUSTOM_API_KEY"',
+    ].join('\n'),
+    'utf8',
+  );
   assert.equal(listCodexModels(file)[0]?.protocol, 'openai-responses');
 });
 

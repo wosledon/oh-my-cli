@@ -5,7 +5,15 @@ import { addKimiModel, listKimiModels, removeKimiModel } from './kimi.js';
 import { addPiModel, listPiModels, removePiModel } from './pi.js';
 import { addQwenModel, listQwenModels, removeQwenModel } from './qwen.js';
 import { addStepModel, listStepModels, removeStepModel } from './step.js';
-import { claudeSettingsPath, codexConfigPath, copilotProvidersPath, kimiConfigPath, piModelsPath, qwenSettingsPath, stepModelsPath } from './paths.js';
+import {
+  claudeSettingsPath,
+  codexConfigPath,
+  copilotProvidersPath,
+  kimiConfigPath,
+  piModelsPath,
+  qwenSettingsPath,
+  stepModelsPath,
+} from './paths.js';
 import type { AddModelInput, ChangePlan, ConfiguredModel, TargetId } from './types.js';
 
 export interface TargetOptions {
@@ -56,13 +64,15 @@ export const TARGET_ADAPTERS: Record<TargetId, TargetAdapter> = {
     configPath: (options) => piModelsPath(options.piModels),
     add: (input, options) => addPiModel(input, options.piModels, options.piSettings),
     list: (options) => listPiModels(options.piModels),
-    remove: (provider, model, removeProvider, options) => removePiModel(provider, model, removeProvider, options.piModels, options.piSettings),
+    remove: (provider, model, removeProvider, options) =>
+      removePiModel(provider, model, removeProvider, options.piModels, options.piSettings),
   },
   step: {
     configPath: (options) => stepModelsPath(options.stepModels),
     add: (input, options) => addStepModel(input, options.stepModels, options.stepConfig),
     list: (options) => listStepModels(options.stepModels),
-    remove: (provider, model, removeProvider, options) => removeStepModel(provider, model, removeProvider, options.stepModels, options.stepConfig),
+    remove: (provider, model, removeProvider, options) =>
+      removeStepModel(provider, model, removeProvider, options.stepModels, options.stepConfig),
   },
   claude: {
     configPath: (options) => claudeSettingsPath(options.claudeSettings),

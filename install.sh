@@ -43,6 +43,13 @@ if [ "$EXPECTED" != "$ACTUAL" ]; then
   echo "Checksum verification failed for $ASSET." >&2
   exit 1
 fi
+if [ "${OMC_VERIFY_ATTESTATION:-0}" = "1" ]; then
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "GitHub CLI (gh) is required for attestation verification." >&2
+    exit 1
+  fi
+  gh attestation verify "$ASSET" --repo "$REPO"
+fi
 
 mkdir extracted
 tar -xzf "$ASSET" -C extracted

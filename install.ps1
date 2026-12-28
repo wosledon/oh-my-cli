@@ -26,6 +26,11 @@ try {
   if (-not $Expected) { throw "Checksum for $Asset was not found." }
   $Actual = (Get-FileHash -Algorithm SHA256 (Join-Path $DownloadDir $Asset)).Hash.ToLowerInvariant()
   if ($Expected -ne $Actual) { throw "Checksum verification failed for $Asset." }
+  if ($env:OMC_VERIFY_ATTESTATION -eq "1") {
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "GitHub CLI (gh) is required for attestation verification." }
+    & gh attestation verify (Join-Path $DownloadDir $Asset) --repo $Repo
+    if ($LASTEXITCODE -ne 0) { throw "GitHub attestation verification failed." }
+  }
 
   $ExtractDir = Join-Path $DownloadDir "extracted"
   Expand-Archive -Path (Join-Path $DownloadDir $Asset) -DestinationPath $ExtractDir

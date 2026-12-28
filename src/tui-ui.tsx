@@ -1,9 +1,11 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Box, Text, measureElement, useInput } from 'ink';
 import { theme, type MouseAreaMetrics } from './tui-theme.js';
 
 export const MouseRegistryContext = React.createContext<React.MutableRefObject<Map<string, MouseAreaMetrics>> | null>(null);
 export const WheelContext = React.createContext<React.MutableRefObject<((delta: number) => void) | null> | null>(null);
+export const ScrollOffsetContext = React.createContext(0);
+const ScrollIntoViewContext = React.createContext<((target: { y: number; height: number }) => void) | null>(null);
 
 export function ScrollView({ children }: { children: React.ReactNode }) {
   const viewportRef = useRef<React.ElementRef<typeof Box>>(null);
@@ -11,6 +13,18 @@ export function ScrollView({ children }: { children: React.ReactNode }) {
   const wheel = React.useContext(WheelContext);
   const [offset, setOffset] = useState(0);
   const [maxOffset, setMaxOffset] = useState(0);
+  const scrollIntoView = useCallback((target: { y: number; height: number }) => {
+    if (!viewportRef.current || !contentRef.current) return;
+    const viewport = measureElement(viewportRef.current);
+    const content = measureElement(contentRef.current);
+    const nextMax = Math.max(0, content.height - viewport.clientHeight);
+    const top = target.y - viewport.y;
+    const bottom = top + target.height;
+    setOffset((current) => {
+      const next = top < current ? top : bottom > current + viewport.clientHeight ? bottom - viewport.clientHeight : current;
+      return Math.max(0, Math.min(nextMax, next));
+    });
+  }, []);
 
   useLayoutEffect(() => {
     if (!viewportRef.current || !contentRef.current) return;
@@ -29,15 +43,21 @@ export function ScrollView({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!wheel) return;
     wheel.current = (delta) => setOffset((current) => Math.max(0, Math.min(maxOffset, current + delta)));
-    return () => { wheel.current = null; };
+    return () => {
+      wheel.current = null;
+    };
   }, [wheel, maxOffset]);
 
   return (
-    <Box ref={viewportRef} flexDirection="column" flexGrow={1} overflowY="hidden">
-      <Box ref={contentRef} flexDirection="column" flexShrink={0} contentOffsetY={offset}>
-        {children}
-      </Box>
-    </Box>
+    <ScrollIntoViewContext.Provider value={scrollIntoView}>
+      <ScrollOffsetContext.Provider value={offset}>
+        <Box ref={viewportRef} flexDirection="column" flexGrow={1} overflowY="hidden">
+          <Box ref={contentRef} flexDirection="column" flexShrink={0} contentOffsetY={offset}>
+            {children}
+          </Box>
+        </Box>
+      </ScrollOffsetContext.Provider>
+    </ScrollIntoViewContext.Provider>
   );
 }
 
@@ -58,17 +78,28 @@ export function MouseArea({
 }) {
   const ref = useRef<React.ElementRef<typeof Box>>(null);
   const registry = React.useContext(MouseRegistryContext);
+  const scrollOffset = React.useContext(ScrollOffsetContext);
+  const scrollIntoView = React.useContext(ScrollIntoViewContext);
   useLayoutEffect(() => {
     if (!ref.current || !registry) return;
     const metrics = measureElement(ref.current);
     if (metrics.width > 0 && metrics.height > 0) {
-      registry.current.set(id, { ...metrics, onSelect });
+      registry.current.set(id, { ...metrics, y: metrics.y - scrollOffset, onSelect });
     }
-    return () => { registry.current.delete(id); };
+    return () => {
+      registry.current.delete(id);
+    };
   });
+  useLayoutEffect(() => {
+    if (!active || !ref.current || !scrollIntoView) return;
+    const metrics = measureElement(ref.current);
+    if (metrics.width > 0 && metrics.height > 0) scrollIntoView(metrics);
+  }, [active, id, scrollIntoView]);
   return (
     <Box
       ref={ref}
+      aria-label={id}
+      aria-role="button"
       flexDirection="column"
       flexShrink={0}
       paddingX={compact ? 0 : 1}
@@ -82,15 +113,21 @@ export function MouseArea({
 
 export function Panel({ children, title, aside }: { children: React.ReactNode; title: string; aside?: React.ReactNode }) {
   return (
-    <Box flexDirection="column" marginBottom={1}>
+    <Box aria-label={title} flexDirection="column" marginBottom={1}>
       <Box justifyContent="space-between" marginBottom={1}>
         <Box flexDirection="row">
-          <Text color={theme.accent} bold>▍</Text>
-          <Text color={theme.muted} bold>{title}</Text>
+          <Text color={theme.accent} bold>
+            ▍
+          </Text>
+          <Text color={theme.muted} bold>
+            {title}
+          </Text>
         </Box>
         {aside}
       </Box>
-      <Box marginTop={1} flexDirection="column">{children}</Box>
+      <Box marginTop={1} flexDirection="column">
+        {children}
+      </Box>
     </Box>
   );
 }
@@ -102,7 +139,9 @@ export function KeyHint({ children }: { children: React.ReactNode }) {
 export function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
     <Box flexDirection="row" marginBottom={1}>
-      <Box width={12}><Text color={theme.faint}>{label}</Text></Box>
+      <Box width={12}>
+        <Text color={theme.faint}>{label}</Text>
+      </Box>
       <Text color={theme.text}>{value}</Text>
     </Box>
   );
@@ -125,10 +164,15 @@ export function HorizontalChoice({
     <Box flexDirection="row">
       <Text color={active ? theme.accent : theme.faint}>◀ </Text>
       <Box paddingX={1} backgroundColor={active ? theme.accentSoft : undefined}>
-        <Text color={active ? theme.accent : theme.muted} bold={active}>{label}</Text>
+        <Text color={active ? theme.accent : theme.muted} bold={active}>
+          {label}
+        </Text>
       </Box>
       <Text color={active ? theme.accent : theme.faint}> ▶</Text>
-      <Text color={theme.faint}>  {index + 1}/{choices.length}</Text>
+      <Text color={theme.faint}>
+        {' '}
+        {index + 1}/{choices.length}
+      </Text>
     </Box>
   );
 }

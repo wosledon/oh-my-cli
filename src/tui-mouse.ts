@@ -1,4 +1,5 @@
 import { useEffect, type MutableRefObject } from 'react';
+import { useStdout } from 'ink';
 import type { MouseAreaMetrics } from './tui-theme.js';
 
 export function useMouseInput(
@@ -6,8 +7,10 @@ export function useMouseInput(
   mouseRegistry: MutableRefObject<Map<string, MouseAreaMetrics>>,
   wheelScroll: MutableRefObject<((delta: number) => void) | null>,
 ): void {
+  const { stdout } = useStdout();
+  const interactive = Boolean((stdout as NodeJS.WriteStream).isTTY);
   useEffect(() => {
-    if (!process.stdout.isTTY) return;
+    if (!interactive) return;
     const readable = stdin;
     const originalRead = readable.read.bind(readable);
     let pending = '';
@@ -44,6 +47,8 @@ export function useMouseInput(
       handleChunk(chunk);
       return chunk;
     };
-    return () => { readable.read = originalRead; };
-  }, [stdin, mouseRegistry, wheelScroll]);
+    return () => {
+      readable.read = originalRead;
+    };
+  }, [stdin, interactive, mouseRegistry, wheelScroll]);
 }

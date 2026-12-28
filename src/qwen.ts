@@ -1,13 +1,6 @@
 import { fail } from './errors.js';
 import { qwenSettingsPath } from './paths.js';
-import type {
-  AddModelInput,
-  ChangePlan,
-  ConfiguredModel,
-  CredentialInput,
-  FileChange,
-  Protocol,
-} from './types.js';
+import type { AddModelInput, ChangePlan, ConfiguredModel, CredentialInput, FileChange, Protocol } from './types.js';
 import { defaultApiKeyEnvName, isRecord, readJsonFile, slugify, validateHttpUrl } from './util.js';
 
 interface QwenModelRecord extends Record<string, unknown> {
@@ -112,9 +105,7 @@ function readConfig(filePath: string): QwenConfig {
 
 function protocolForProvider(config: QwenConfig, providerKey: string): Protocol | undefined {
   const mapped = config.providerProtocol[providerKey] ?? BUILTIN_PROVIDER_PROTOCOLS[providerKey];
-  return mapped === 'openai' || mapped === 'openai-responses' || mapped === 'anthropic' || mapped === 'gemini'
-    ? mapped
-    : undefined;
+  return mapped === 'openai' || mapped === 'openai-responses' || mapped === 'anthropic' || mapped === 'gemini' ? mapped : undefined;
 }
 
 function protocolForModel(config: QwenConfig, providerKey: string, model: QwenProviderModelRecord): Protocol | undefined {
@@ -127,11 +118,7 @@ function hasCredential(provider: QwenProviderRecord): boolean {
   return Boolean(provider.apiKey);
 }
 
-function applyCredential(
-  provider: QwenProviderRecord,
-  credential: CredentialInput,
-  warnings: string[],
-): void {
+function applyCredential(provider: QwenProviderRecord, credential: CredentialInput, warnings: string[]): void {
   if (credential.kind === 'inline' && credential.value) {
     provider.apiKey = credential.value;
     warnings.push('API key is stored in plain text in settings.json.');
@@ -157,29 +144,20 @@ export function listQwenModels(filePath = qwenSettingsPath()): ConfiguredModel[]
   const config = readConfig(filePath);
   const legacyModels = Object.entries(config.providers).flatMap(([providerKey, provider]) =>
     (provider.models ?? []).map((model) => {
-      const credential = provider.apiKey
-        ? /^\$[A-Z_][A-Z0-9_]*$/.test(provider.apiKey)
-          ? 'env'
-          : 'inline'
-        : 'none';
+      const credential = provider.apiKey ? (/^\$[A-Z_][A-Z0-9_]*$/.test(provider.apiKey) ? 'env' : 'inline') : 'none';
       return {
         target: 'qwen' as const,
         provider: providerKey,
-        providerDisplayName:
-          typeof provider.displayName === 'string' ? provider.displayName : undefined,
+        providerDisplayName: typeof provider.displayName === 'string' ? provider.displayName : undefined,
         model: model.model,
         selector: `${providerKey}/${model.model}`,
         baseUrl: provider.baseUrl,
         protocol: (provider.protocol ?? 'openai') as Protocol,
         displayName: typeof model.displayName === 'string' ? model.displayName : undefined,
-        contextWindow:
-          typeof model.contextWindow === 'number' ? model.contextWindow : undefined,
-        outputLimit:
-          typeof model.maxOutputTokens === 'number' ? model.maxOutputTokens : undefined,
-        vision:
-          isRecord(model.capabilities) && model.capabilities.vision === true,
-        tools:
-          isRecord(model.capabilities) && model.capabilities.tools === true,
+        contextWindow: typeof model.contextWindow === 'number' ? model.contextWindow : undefined,
+        outputLimit: typeof model.maxOutputTokens === 'number' ? model.maxOutputTokens : undefined,
+        vision: isRecord(model.capabilities) && model.capabilities.vision === true,
+        tools: isRecord(model.capabilities) && model.capabilities.tools === true,
         credential,
         credentialEnv: credential === 'env' ? provider.apiKey?.slice(1) : undefined,
       } satisfies ConfiguredModel;
@@ -204,10 +182,7 @@ export function listQwenModels(filePath = qwenSettingsPath()): ConfiguredModel[]
         baseUrl: typeof model.baseUrl === 'string' ? model.baseUrl : defaultBaseUrl(protocol),
         protocol,
         displayName: typeof model.name === 'string' ? model.name : undefined,
-        contextWindow:
-          typeof generationConfig.contextWindowSize === 'number'
-            ? generationConfig.contextWindowSize
-            : undefined,
+        contextWindow: typeof generationConfig.contextWindowSize === 'number' ? generationConfig.contextWindowSize : undefined,
         outputLimit: typeof samplingParams.max_tokens === 'number' ? samplingParams.max_tokens : undefined,
         vision: capabilities.vision === true,
         tools: capabilities.agent === true,
@@ -224,16 +199,16 @@ export function listQwenModels(filePath = qwenSettingsPath()): ConfiguredModel[]
   return [...legacyModels, ...providerModels];
 }
 
-function addModelProviderModel(
-  input: AddModelInput,
-  config: QwenConfig,
-  filePath: string,
-): ChangePlan {
+function addModelProviderModel(input: AddModelInput, config: QwenConfig, filePath: string): ChangePlan {
   const providerKey = input.providerName ?? slugify(input.provider);
   const baseUrl = validateHttpUrl(input.baseUrl);
   const warnings: string[] = [];
   const existingProtocol = protocolForProvider(config, providerKey);
-  if (existingProtocol && existingProtocol !== input.protocol && !(existingProtocol === 'openai' && input.protocol === 'openai-responses')) {
+  if (
+    existingProtocol &&
+    existingProtocol !== input.protocol &&
+    !(existingProtocol === 'openai' && input.protocol === 'openai-responses')
+  ) {
     fail(
       'provider_conflict',
       `Provider "${providerKey}" is already mapped to "${existingProtocol}". Use --provider-name to create a separate provider.`,
@@ -247,14 +222,10 @@ function addModelProviderModel(
   const existingModel = models.find((entry) => entry.id === input.model);
   if (existingModel) {
     const modelProtocol = protocolForModel(config, providerKey, existingModel);
-    const modelBaseUrl = typeof existingModel.baseUrl === 'string'
-      ? validateHttpUrl(existingModel.baseUrl)
-      : defaultBaseUrl(modelProtocol ?? input.protocol);
+    const modelBaseUrl =
+      typeof existingModel.baseUrl === 'string' ? validateHttpUrl(existingModel.baseUrl) : defaultBaseUrl(modelProtocol ?? input.protocol);
     if (modelProtocol !== input.protocol || modelBaseUrl !== baseUrl) {
-      fail(
-        'provider_conflict',
-        `Model "${providerKey}/${input.model}" already exists with a different base URL or protocol.`,
-      );
+      fail('provider_conflict', `Model "${providerKey}/${input.model}" already exists with a different base URL or protocol.`);
     }
   }
 
@@ -266,9 +237,10 @@ function addModelProviderModel(
   const env = isRecord(config.raw.env) ? { ...config.raw.env } : {};
   const shouldApplyCredential = input.credential.explicit || (!model.envKey && input.credential.kind !== 'none');
   if (shouldApplyCredential && input.credential.kind === 'inline' && input.credential.value) {
-    const envName = model.envKey && /api[-_]?key|bearer[-_]?token|secret|password|authorization/i.test(model.envKey)
-      ? model.envKey
-      : defaultApiKeyEnvName(providerKey);
+    const envName =
+      model.envKey && /api[-_]?key|bearer[-_]?token|secret|password|authorization/i.test(model.envKey)
+        ? model.envKey
+        : defaultApiKeyEnvName(providerKey);
     model.envKey = envName;
     env[envName] = input.credential.value;
     config.raw.env = env;
@@ -285,18 +257,15 @@ function addModelProviderModel(
   if (input.tools !== undefined) capabilities.agent = input.tools;
   if (input.reasoning) {
     capabilities.reasoning = {
+      ...(isRecord(capabilities.reasoning) ? capabilities.reasoning : {}),
       thinking: true,
-      ...(input.reasoningEfforts?.length
-        ? { efforts: input.reasoningEfforts }
-        : { toggleOnly: true }),
+      ...(input.reasoningEfforts?.length ? { efforts: input.reasoningEfforts } : { toggleOnly: true }),
       disableField: input.protocol === 'anthropic' || input.protocol === 'gemini' ? 'thinking' : 'enable_thinking',
     };
   }
   if (Object.keys(capabilities).length > 0) model.capabilities = capabilities;
 
-  const generationConfig: Record<string, unknown> = isRecord(model.generationConfig)
-    ? { ...model.generationConfig }
-    : {};
+  const generationConfig: Record<string, unknown> = isRecord(model.generationConfig) ? { ...model.generationConfig } : {};
   if (input.contextWindow !== undefined) generationConfig.contextWindowSize = input.contextWindow;
   if (input.outputLimit !== undefined) {
     const samplingParams = isRecord(generationConfig.samplingParams) ? { ...generationConfig.samplingParams } : {};
@@ -434,12 +403,7 @@ export function addQwenModel(input: AddModelInput, filePath = qwenSettingsPath()
   return { target: 'qwen', action: 'add', changes, selector, warnings };
 }
 
-export function removeQwenModel(
-  providerKey: string,
-  modelId: string,
-  removeProvider: boolean,
-  filePath = qwenSettingsPath(),
-): ChangePlan {
+export function removeQwenModel(providerKey: string, modelId: string, removeProvider: boolean, filePath = qwenSettingsPath()): ChangePlan {
   const config = readConfig(filePath);
   const providerModels = config.modelProviders[providerKey];
   if (providerModels) {
@@ -448,10 +412,7 @@ export function removeQwenModel(
       fail('model_not_found', `Qwen model "${providerKey}/${modelId}" was not found.`);
     }
     if (removeProvider && remainingModels.length > 0) {
-      fail(
-        'provider_in_use',
-        `Provider "${providerKey}" still has configured models. Remove them first or omit --remove-provider.`,
-      );
+      fail('provider_in_use', `Provider "${providerKey}" still has configured models. Remove them first or omit --remove-provider.`);
     }
     config.modelProviders[providerKey] = remainingModels;
     if (removeProvider) {
@@ -486,10 +447,7 @@ export function removeQwenModel(
     fail('model_not_found', `Qwen model "${providerKey}/${modelId}" was not found.`);
   }
   if (removeProvider && remainingModels.length > 0) {
-    fail(
-      'provider_in_use',
-      `Provider "${providerKey}" still has configured models. Remove them first or omit --remove-provider.`,
-    );
+    fail('provider_in_use', `Provider "${providerKey}" still has configured models. Remove them first or omit --remove-provider.`);
   }
 
   provider.models = remainingModels;

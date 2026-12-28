@@ -1,8 +1,10 @@
 import os from 'node:os';
 import type { TargetStatus } from './detect.js';
+import { tr } from './i18n.js';
 import { inferProtocol, protocolsForTarget, resolveBaseUrl, validateProtocol } from './mapping.js';
 import { modelEffortLevels, modelHasVision } from './models-dev.js';
 import type { TargetOptions } from './registry.js';
+import { targetMetadata } from './targets.js';
 import type { ConfiguredModel, ModelsDevProvider, Protocol, TargetId } from './types.js';
 import { defaultApiKeyEnvName, validateEnvName, validateHttpUrl } from './util.js';
 
@@ -35,6 +37,7 @@ export interface FormValues {
   outputLimit: string;
   vision: string;
   tools: string;
+  reasoning: string;
   reasoningEffort: string;
   setDefault: string;
 }
@@ -57,13 +60,20 @@ export function compactPath(filePath: string): string {
 export function optionsForDetectedTarget(options: TargetOptions, entry?: TargetStatus): TargetOptions {
   if (!entry) return options;
   switch (entry.target) {
-    case 'copilot': return options.copilotConfig ? options : { ...options, copilotConfig: entry.configPath };
-    case 'qwen': return options.qwenSettings ? options : { ...options, qwenSettings: entry.configPath };
-    case 'codex': return options.codexConfig ? options : { ...options, codexConfig: entry.configPath };
-    case 'kimi': return options.kimiConfig ? options : { ...options, kimiConfig: entry.configPath };
-    case 'pi': return options.piModels ? options : { ...options, piModels: entry.configPath };
-    case 'step': return options.stepModels ? options : { ...options, stepModels: entry.configPath };
-    case 'claude': return options.claudeSettings ? options : { ...options, claudeSettings: entry.configPath };
+    case 'copilot':
+      return options.copilotConfig ? options : { ...options, copilotConfig: entry.configPath };
+    case 'qwen':
+      return options.qwenSettings ? options : { ...options, qwenSettings: entry.configPath };
+    case 'codex':
+      return options.codexConfig ? options : { ...options, codexConfig: entry.configPath };
+    case 'kimi':
+      return options.kimiConfig ? options : { ...options, kimiConfig: entry.configPath };
+    case 'pi':
+      return options.piModels ? options : { ...options, piModels: entry.configPath };
+    case 'step':
+      return options.stepModels ? options : { ...options, stepModels: entry.configPath };
+    case 'claude':
+      return options.claudeSettings ? options : { ...options, claudeSettings: entry.configPath };
   }
 }
 
@@ -74,19 +84,16 @@ export function previewRegisteredEntries(models: ConfiguredModel[]): RegisteredD
     current.push(model);
     grouped.set(model.provider, current);
   }
-  return Array.from(grouped.values()).slice(0, 3).flatMap((group) => [
-    { kind: 'provider' as const, provider: group[0]!.provider },
-    ...group.slice(0, 2).map((model) => ({ kind: 'model' as const, provider: model.provider, model: model.model })),
-  ]);
+  return Array.from(grouped.values())
+    .slice(0, 3)
+    .flatMap((group) => [
+      { kind: 'provider' as const, provider: group[0]!.provider },
+      ...group.slice(0, 2).map((model) => ({ kind: 'model' as const, provider: model.provider, model: model.model })),
+    ]);
 }
 
-export function defaultForm(
-  target: TargetId,
-  provider?: ModelsDevProvider,
-  modelId?: string,
-  existing?: ConfiguredModel,
-): FormValues {
-  const protocol = provider ? inferProtocol(provider, target) : target === 'codex' ? 'openai-responses' : 'openai';
+export function defaultForm(target: TargetId, provider?: ModelsDevProvider, modelId?: string, existing?: ConfiguredModel): FormValues {
+  const protocol = provider ? inferProtocol(provider, target) : targetMetadata(target).defaultProtocol;
   let baseUrl = '';
   if (provider) {
     try {
@@ -96,8 +103,9 @@ export function defaultForm(
     }
   }
   const selectedModel = provider?.models[modelId ?? ''];
+  const selectedEfforts = selectedModel ? modelEffortLevels(selectedModel) : [];
   return {
-    provider: provider?.id ?? 'my-provider',
+    provider: provider?.id ?? (target === 'claude' ? 'anthropic' : 'my-provider'),
     modelId: modelId ?? '',
     providerDisplayName: provider?.name ?? 'My Provider',
     modelDisplayName: selectedModel?.name ?? modelId ?? '',
@@ -111,7 +119,9 @@ export function defaultForm(
           ? 'none'
           : 'inline'
       : provider?.env?.[0]
-        ? target === 'codex' || process.env[defaultApiKeyEnvName(provider.id)] ? 'env' : 'inline'
+        ? target === 'codex' || process.env[defaultApiKeyEnvName(provider.id)]
+          ? 'env'
+          : 'inline'
         : 'none',
     credentialValue: existing?.credentialEnv ?? (provider ? defaultApiKeyEnvName(provider.id) : ''),
     inlineKey: '',
@@ -119,38 +129,81 @@ export function defaultForm(
     outputLimit: String(selectedModel?.limit?.output ?? ''),
     vision: String(selectedModel ? modelHasVision(selectedModel) : false),
     tools: String(selectedModel?.tool_call ?? true),
-    reasoningEffort: selectedModel ? modelEffortLevels(selectedModel)[0] ?? '' : 'low',
+    reasoning: String(selectedModel ? (selectedModel.reasoning ?? selectedEfforts.length > 0) : false),
+    reasoningEffort: selectedModel ? (selectedEfforts[0] ?? '') : 'low',
+    setDefault: String(target === 'codex'),
+  };
+}
+
+export function formFromConfiguredModel(model: ConfiguredModel): FormValues {
+  return {
+    ...defaultForm(model.target, undefined, model.model, model),
+    provider: model.provider,
+    providerDisplayName: model.providerDisplayName ?? model.provider,
+    modelDisplayName: model.displayName ?? model.model,
+    baseUrl: model.baseUrl,
+    protocol: model.protocol,
+    contextWindow: model.contextWindow === undefined ? '' : String(model.contextWindow),
+    outputLimit: model.outputLimit === undefined ? '' : String(model.outputLimit),
+    vision: String(model.vision ?? false),
+    tools: String(model.tools ?? true),
+    reasoning: String(model.reasoning ?? Boolean(model.reasoningEfforts?.length)),
+    reasoningEffort: model.reasoningEfforts?.[0] ?? 'low',
     setDefault: 'false',
   };
 }
 
 export function fieldsFor(target: TargetId, source: 'models.dev' | 'manual', reasoningEfforts: string[] = []): Field[] {
   const fields: Field[] = [
-    { key: 'provider', label: 'Provider ID', placeholder: 'openrouter' },
+    {
+      key: 'provider',
+      label: tr('Provider ID', '供应商 ID'),
+      placeholder: target === 'claude' ? 'anthropic' : 'openrouter',
+      ...(target === 'claude' ? { choice: ['anthropic'] } : {}),
+    },
   ];
   if (source === 'manual') {
-    fields.push({ key: 'modelId', label: 'Model ID', placeholder: 'qwen3-coder' });
+    fields.push({ key: 'modelId', label: tr('Model ID', '模型 ID'), placeholder: 'qwen3-coder' });
   }
   fields.push(
-    { key: 'baseUrl', label: 'Base URL', placeholder: 'https://example.com/v1' },
-    { key: 'credentialMode', label: 'API key source', placeholder: 'env', choice: ['env', 'inline', 'none'], choiceLabels: ['env var', 'paste key', 'no auth'] },
-    { key: 'credentialValue', label: 'API key environment variable', placeholder: 'MY_API_KEY', secret: true },
-    { key: 'providerDisplayName', label: 'Provider display name', placeholder: 'OpenRouter', advanced: true },
-    { key: 'protocol', label: 'Protocol', placeholder: 'openai', choice: protocolsForTarget(target), advanced: true },
+    { key: 'baseUrl', label: tr('Base URL', '接口地址'), placeholder: 'https://example.com/v1' },
+    {
+      key: 'credentialMode',
+      label: tr('API key source', '密钥来源'),
+      placeholder: 'env',
+      choice: ['env', 'inline', 'none'],
+      choiceLabels: [tr('env var', '环境变量'), tr('paste key', '粘贴密钥'), tr('no auth', '无认证')],
+    },
+    { key: 'credentialValue', label: tr('API key environment variable', '密钥环境变量'), placeholder: 'MY_API_KEY', secret: true },
+    { key: 'providerDisplayName', label: tr('Provider display name', '供应商显示名'), placeholder: 'OpenRouter', advanced: true },
+    { key: 'protocol', label: tr('Protocol', '协议'), placeholder: 'openai', choice: protocolsForTarget(target), advanced: true },
   );
   if (source === 'manual') {
     fields.push(
-      { key: 'modelDisplayName', label: 'Model display name', placeholder: 'Qwen3 Coder', advanced: true },
-      { key: 'contextWindow', label: 'Context window', placeholder: '128000', advanced: true },
-      { key: 'outputLimit', label: 'Output limit', placeholder: '8192', advanced: true },
-      { key: 'vision', label: 'Vision support', placeholder: 'true', choice: ['true', 'false'], advanced: true },
-      { key: 'tools', label: 'Tool calling', placeholder: 'true', choice: ['true', 'false'], advanced: true },
+      { key: 'modelDisplayName', label: tr('Model display name', '模型显示名'), placeholder: 'Qwen3 Coder', advanced: true },
+      { key: 'contextWindow', label: tr('Context window', '上下文窗口'), placeholder: '128000', advanced: true },
+      { key: 'outputLimit', label: tr('Output limit', '输出限制'), placeholder: '8192', advanced: true },
+      { key: 'vision', label: tr('Vision support', '视觉支持'), placeholder: 'true', choice: ['true', 'false'], advanced: true },
+      { key: 'tools', label: tr('Tool calling', '工具调用'), placeholder: 'true', choice: ['true', 'false'], advanced: true },
+      { key: 'reasoning', label: tr('Reasoning support', '推理支持'), placeholder: 'false', choice: ['true', 'false'], advanced: true },
     );
   }
-  if (target === 'copilot' && reasoningEfforts.length > 0) {
-    fields.push({ key: 'reasoningEffort', label: 'Reasoning effort', placeholder: 'default', choice: reasoningEfforts, advanced: true });
+  if (reasoningEfforts.length > 0) {
+    fields.push({
+      key: 'reasoningEffort',
+      label: tr('Reasoning effort', '推理强度'),
+      placeholder: 'default',
+      choice: reasoningEfforts,
+      advanced: true,
+    });
   }
-  fields.push({ key: 'setDefault', label: 'Set as default model', placeholder: 'false', choice: ['true', 'false'], advanced: true });
+  fields.push({
+    key: 'setDefault',
+    label: tr('Set as default model', '设为默认模型'),
+    placeholder: String(target === 'codex'),
+    choice: target === 'codex' ? ['true'] : ['true', 'false'],
+    advanced: true,
+  });
   return fields;
 }
 
@@ -163,6 +216,7 @@ export function visibleFieldsFor(
 ): Field[] {
   return fieldsFor(target, source, reasoningEfforts).filter((field) => {
     if (field.advanced) return advanced;
+    if (field.key === 'reasoningEffort' && values.reasoning !== 'true') return false;
     return !(field.key === 'credentialValue' && values.credentialMode === 'none');
   });
 }
@@ -171,13 +225,16 @@ export function credentialFocusIndex(target: TargetId, values: FormValues, sourc
   const fields = visibleFieldsFor(target, values, false, source);
   const valueIndex = fields.findIndex((field) => field.key === 'credentialValue');
   if (valueIndex >= 0) return valueIndex;
-  return Math.max(0, fields.findIndex((field) => field.key === 'credentialMode'));
+  return Math.max(
+    0,
+    fields.findIndex((field) => field.key === 'credentialMode'),
+  );
 }
 
 export function validateForm(target: TargetId, values: FormValues, source: 'models.dev' | 'manual'): string | null {
-  if (!values.provider.trim()) return 'Provider ID is required.';
-  if (source === 'manual' && !values.modelId.trim()) return 'Model ID is required.';
-  if (!values.baseUrl.trim()) return 'Base URL is required.';
+  if (!values.provider.trim()) return tr('Provider ID is required.', '请填写供应商 ID。');
+  if (source === 'manual' && !values.modelId.trim()) return tr('Model ID is required.', '请填写模型 ID。');
+  if (!values.baseUrl.trim()) return tr('Base URL is required.', '请填写接口地址。');
   try {
     validateHttpUrl(values.baseUrl);
   } catch (error) {
@@ -196,11 +253,16 @@ export function validateForm(target: TargetId, values: FormValues, source: 'mode
     }
   }
   if (values.credentialMode === 'inline' && !values.keepExistingCredential && !values.inlineKey.trim()) {
-    return 'API key is required in inline mode.';
+    return tr('API key is required in inline mode.', '粘贴密钥模式下必须填写 API Key。');
   }
-  for (const [key, label] of [['contextWindow', 'Context window'], ['outputLimit', 'Output limit']] as const) {
+  for (const [key, label] of [
+    ['contextWindow', tr('Context window', '上下文窗口')],
+    ['outputLimit', tr('Output limit', '输出限制')],
+  ] as const) {
     if (!values[key].trim()) continue;
-    if (!Number.isInteger(Number(values[key])) || Number(values[key]) <= 0) return `${label} must be a positive integer.`;
+    if (!Number.isInteger(Number(values[key])) || Number(values[key]) <= 0) {
+      return tr(`${label} must be a positive integer.`, `${label}必须是正整数。`);
+    }
   }
   return null;
 }
