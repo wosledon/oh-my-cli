@@ -35,11 +35,11 @@ Releases include standalone executables for Windows x64/arm64, Linux x64/arm64, 
 Install a specific version:
 
 ```powershell
-irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.4"
+irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.5"
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.4
+curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.5
 ```
 
 ### npm install
@@ -87,7 +87,7 @@ The TUI fills the terminal and uses a two-column layout:
 5. Review the changes and press `enter` or click Apply.
 6. After a successful write, the TUI stays open: press `enter` to move to the next installed CLI, `a` / `esc` to return to the current CLI and keep adding models, or `q` to quit.
 7. For manual configuration, edit the compact form. Advanced options are collapsed by default.
-8. Manual reasoning is disabled by default; enable it under advanced options. Use `--lang zh` for Chinese and `--theme light|high-contrast|none` or `NO_COLOR` for themes.
+8. Manual Copilot models write all `low`, `medium`, `high`, `xhigh`, and `max` effort levels, with `low` selected by default. Other targets keep reasoning disabled by default. Use `--lang zh` for Chinese and `--theme light|high-contrast|none` or `NO_COLOR` for themes.
 
 ### Keyboard
 

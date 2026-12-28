@@ -37,11 +37,11 @@ Release 提供 Windows x64/arm64、Linux x64/arm64、macOS x64/arm64 独立可�
 指定版本：
 
 ```powershell
-irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.4"
+irm https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.ps1 | iex -ArgumentList "0.4.5"
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.4
+curl -fsSL https://raw.githubusercontent.com/wosledon/oh-my-cli/main/install.sh | sh 0.4.5
 ```
 
 ### npm 安装
@@ -88,7 +88,7 @@ TUI 会占满整个终端，并进入 alternate screen，采用左右分栏：
 4. 凭据设置：环境变量已设置时自动使用；未设置时默认进入 `paste key`，可直接粘贴 API Key。也可切换为 `env var` 或 `no auth`。已有供应商的凭据默认保留，修改凭据来源或输入新值即可替换
 5. 进入 review，按 `enter` 或点击 Apply 批量写入
 6. 写入成功后不会退出：按 `enter` 自动切换到下一个已安装 CLI，按 `a` / `esc` 返回当前 CLI 继续添加模型，按 `q` 退出
-7. 手动填写：在一屏紧凑表单中修改常用字段，高级选项默认折叠；推理支持默认关闭，可在高级选项中开启并设置强度
+7. 手动填写：在一屏紧凑表单中修改常用字段，高级选项默认折叠；Copilot 手动模型默认写入 `low`、`medium`、`high`、`xhigh`、`max` 全档位，默认强度为 `low`；其他目标默认关闭，可在高级选项中调整
 8. 使用 `--lang zh` 或 `OH_MY_CLI_LANG=zh` 切换中文 TUI；使用 `--theme light|high-contrast|none` 或 `NO_COLOR` 调整主题
 
 操作键：

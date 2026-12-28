@@ -55,37 +55,46 @@ test('CLI add and list round-trip a manual Copilot model', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oh-my-cli-cli-'));
   try {
     const config = path.join(directory, 'providers.json');
-    const added = run([
-      'add',
-      '--target',
-      'copilot',
-      '--source',
-      'manual',
-      '--provider',
-      'local',
-      '--model',
-      'qwen3-coder',
-      '--base-url',
-      'http://127.0.0.1:8000/v1',
-      '--protocol',
-      'openai',
-      '--no-auth',
-      '--context-window',
-      '262144',
-      '--output-limit',
-      '65536',
-      '--tools',
-      'true',
-      '--copilot-config',
-      config,
-      '--json',
-    ]);
+    const settings = path.join(directory, 'settings.json');
+    const added = run(
+      [
+        'add',
+        '--target',
+        'copilot',
+        '--source',
+        'manual',
+        '--provider',
+        'local',
+        '--model',
+        'qwen3-coder',
+        '--base-url',
+        'http://127.0.0.1:8000/v1',
+        '--protocol',
+        'openai',
+        '--no-auth',
+        '--context-window',
+        '262144',
+        '--output-limit',
+        '65536',
+        '--tools',
+        'true',
+        '--copilot-config',
+        config,
+        '--json',
+      ],
+      { OH_MY_CLI_COPILOT_SETTINGS: settings },
+    );
     assert.equal(added.ok, true);
     const listed = run(['list', '--target', 'copilot', '--copilot-config', config, '--json']);
     assert.equal(listed.ok, true);
     const models = listed.data as Array<Record<string, unknown>>;
     assert.equal(models[0]?.selector, 'local/qwen3-coder');
     assert.equal(models[0]?.contextWindow, 262144);
+    const saved = JSON.parse(fs.readFileSync(config, 'utf8')) as {
+      models: Array<{ capabilities: { supports: { reasoning_effort: string[] } } }>;
+    };
+    assert.deepEqual(saved.models[0]?.capabilities.supports.reasoning_effort, ['low', 'medium', 'high', 'xhigh', 'max']);
+    assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).effortLevel, 'low');
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }

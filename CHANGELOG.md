@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.5 - 2026-12-28
+
+### Fixed
+
+- Copilot manual models now write every reasoning effort level (`low`, `medium`, `high`, `xhigh`, and `max`) while keeping the selected default effort.
+- Release installers and self-update accept checksum filenames with or without a leading `./`.
+
 ## 0.4.4 - 2026-12-28
 
 ### Added

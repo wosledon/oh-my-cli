@@ -52,6 +52,8 @@ const providerSchema = z.object({
 
 const catalogSchema = z.record(z.string(), providerSchema);
 
+export const COPILOT_REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+
 const DEFAULT_MODELS_DEV_URL = 'https://models.dev/api.json';
 const REQUEST_TIMEOUT_MS = 15_000;
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -197,6 +199,6 @@ export function modelEffortLevels(model: ModelsDevModel): string[] {
     model.reasoning_options
       ?.filter((option) => option.type === 'effort')
       .flatMap((option) => option.values ?? [])
-      .filter((value) => ['low', 'medium', 'high', 'xhigh', 'max'].includes(value)) ?? []
+      .filter((value) => (COPILOT_REASONING_EFFORTS as readonly string[]).includes(value)) ?? []
   );
 }

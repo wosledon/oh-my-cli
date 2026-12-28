@@ -129,7 +129,7 @@ export function defaultForm(target: TargetId, provider?: ModelsDevProvider, mode
     outputLimit: String(selectedModel?.limit?.output ?? ''),
     vision: String(selectedModel ? modelHasVision(selectedModel) : false),
     tools: String(selectedModel?.tool_call ?? true),
-    reasoning: String(selectedModel ? (selectedModel.reasoning ?? selectedEfforts.length > 0) : false),
+    reasoning: String(selectedModel ? (selectedModel.reasoning ?? selectedEfforts.length > 0) : target === 'copilot'),
     reasoningEffort: selectedModel ? (selectedEfforts[0] ?? '') : 'low',
     setDefault: String(target === 'codex'),
   };

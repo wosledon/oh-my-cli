@@ -39,7 +39,7 @@ test('TUI exposes reasoning effort for every supported target and source', () =>
   const targets: TargetId[] = ['copilot', 'qwen', 'codex', 'kimi', 'pi', 'step', 'claude'];
   for (const target of targets) {
     assert.equal(defaultForm(target).reasoningEffort, 'low');
-    assert.equal(defaultForm(target).reasoning, 'false');
+    assert.equal(defaultForm(target).reasoning, target === 'copilot' ? 'true' : 'false');
     for (const source of ['manual', 'models.dev'] as const) {
       assert.equal(
         fieldsFor(target, source, ['low', 'high']).some((field) => field.key === 'reasoningEffort'),
@@ -185,8 +185,6 @@ test('TUI saves the selected reasoning effort for a manual model', async () => {
       await tick();
     }
     await waitForFrame(lastFrame, /Reasoning support/);
-    stdin.write('\u001B[C');
-    await tick();
     stdin.write('\u001B[B');
     await tick();
     await waitForFrame(lastFrame, /Reasoning effort/);
@@ -204,7 +202,7 @@ test('TUI saves the selected reasoning effort for a manual model', async () => {
     const providers = JSON.parse(fs.readFileSync(config, 'utf8')) as {
       models: Array<{ capabilities: { supports: { reasoning_effort: string[] } } }>;
     };
-    assert.deepEqual(providers.models[0]?.capabilities.supports.reasoning_effort, ['high']);
+    assert.deepEqual(providers.models[0]?.capabilities.supports.reasoning_effort, ['low', 'medium', 'high', 'xhigh', 'max']);
     assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).effortLevel, 'high');
   } finally {
     unmount();

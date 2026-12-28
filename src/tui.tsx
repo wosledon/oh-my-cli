@@ -6,7 +6,7 @@ import { applyChangePlansWithRollback } from './change.js';
 import { detectTargets, type TargetStatus } from './detect.js';
 import { OhMyCliError } from './errors.js';
 import { tr } from './i18n.js';
-import { fetchModelsDev, modelEffortLevels, modelHasVision, type ModelsDevCatalog } from './models-dev.js';
+import { COPILOT_REASONING_EFFORTS, fetchModelsDev, modelEffortLevels, modelHasVision, type ModelsDevCatalog } from './models-dev.js';
 import { TARGET_ADAPTERS, type TargetOptions } from './registry.js';
 import { targetMetadata } from './targets.js';
 import { RegisteredModelsSummary, SearchPicker } from './tui-components.js';
@@ -449,7 +449,7 @@ export function TuiApp({
   }, [provider, modelSearch]);
 
   const reasoningEfforts = useMemo(() => {
-    if (source === 'manual') return ['low', 'medium', 'high', 'xhigh', 'max'];
+    if (source === 'manual') return [...COPILOT_REASONING_EFFORTS];
     const lists = selectedModelIds
       .map((id) => modelEffortLevels(provider?.models[id] ?? { id, name: id }))
       .filter((levels) => levels.length > 0);

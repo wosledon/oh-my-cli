@@ -1,4 +1,4 @@
-import { modelEffortLevels, modelHasVision } from './models-dev.js';
+import { COPILOT_REASONING_EFFORTS, modelEffortLevels, modelHasVision } from './models-dev.js';
 import type { FormValues } from './tui-form.js';
 import type { AddModelInput, ModelsDevProvider, Protocol, TargetId } from './types.js';
 import { parseBoolean, parsePositiveInt } from './util.js';
@@ -65,9 +65,11 @@ export function buildAddInputs({
           ? selectedModel
             ? modelEffortLevels(selectedModel)
             : undefined
-          : selectedEffort
-            ? [selectedEffort]
-            : undefined,
+          : target === 'copilot'
+            ? [...COPILOT_REASONING_EFFORTS]
+            : selectedEffort
+              ? [selectedEffort]
+              : undefined,
       setDefault: index === 0 ? parseBoolean(values.setDefault, 'Set as default model') : false,
     };
   });

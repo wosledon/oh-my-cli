@@ -6,7 +6,7 @@ import { applyChangePlan, applyChangePlansWithRollback } from './change.js';
 import { detectTargets } from './detect.js';
 import { diagnoseModels } from './doctor.js';
 import { OhMyCliError, fail } from './errors.js';
-import { fetchModelsDev, findModel, findProvider, modelEffortLevels, modelHasVision } from './models-dev.js';
+import { COPILOT_REASONING_EFFORTS, fetchModelsDev, findModel, findProvider, modelEffortLevels, modelHasVision } from './models-dev.js';
 import { inferProtocol, resolveBaseUrl, validateProtocol } from './mapping.js';
 import { copilotSettingsPath, piSettingsPath, qwenSettingsPath, stepConfigPath } from './paths.js';
 import { TARGET_ADAPTERS, type TargetOptions } from './registry.js';
@@ -318,19 +318,25 @@ function addCommand(): void {
       }
     }
 
-    const reasoningEffort = options.reasoningEffort as string | undefined;
+    const reasoningEffort =
+      (options.reasoningEffort as string | undefined) ??
+      (target === 'copilot' && options.source === 'manual' && options.reasoning === undefined ? 'low' : undefined);
     const catalogEfforts = model ? modelEffortLevels(model) : [];
+    if (options.reasoning === 'false' && reasoningEffort) {
+      fail('conflicting_reasoning', '--reasoning false cannot be combined with --reasoning-effort.');
+    }
     if (reasoningEffort) {
       if (model && catalogEfforts.length === 0) {
         fail('unsupported_reasoning_effort', `Model "${options.model}" does not declare reasoning effort levels in models.dev.`);
       }
-      const allowed = model ? catalogEfforts : ['low', 'medium', 'high', 'xhigh', 'max'];
+      const allowed = model ? catalogEfforts : [...COPILOT_REASONING_EFFORTS];
       if (allowed.length > 0 && !allowed.includes(reasoningEffort)) {
         fail('invalid_reasoning_effort', `Model "${options.model}" supports reasoning effort: ${allowed.join(', ')}.`);
       }
     }
     const reasoning =
-      parseBoolean(options.reasoning, '--reasoning') ?? (model ? (model.reasoning ?? catalogEfforts.length > 0) : Boolean(reasoningEffort));
+      parseBoolean(options.reasoning, '--reasoning') ??
+      (model ? (model.reasoning ?? catalogEfforts.length > 0) : target === 'copilot' || Boolean(reasoningEffort));
 
     const input: AddModelInput = {
       target,
@@ -350,7 +356,13 @@ function addCommand(): void {
       tools: parseBoolean(options.tools, '--tools') ?? (model ? (model.tool_call ?? true) : undefined),
       reasoning,
       reasoningEffort,
-      reasoningEfforts: model ? modelEffortLevels(model) : reasoningEffort ? [reasoningEffort] : undefined,
+      reasoningEfforts: model
+        ? modelEffortLevels(model)
+        : target === 'copilot'
+          ? [...COPILOT_REASONING_EFFORTS]
+          : reasoningEffort
+            ? [reasoningEffort]
+            : undefined,
       setDefault: Boolean(options.setDefault),
     };
 
